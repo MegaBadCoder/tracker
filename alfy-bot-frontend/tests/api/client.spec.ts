@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
 
 function stubLocation(pathname: string, hrefSetter: (v: string) => void) {
@@ -52,5 +52,25 @@ describe('api client 401 interceptor', () => {
 
     await expect(api.get('/push/vapid-key')).rejects.toBeDefined()
     expect(hrefSetter).not.toHaveBeenCalled()
+  })
+})
+
+describe('api client X-Client-Id', () => {
+  afterEach(() => {
+    delete (api.defaults as { adapter?: unknown }).adapter
+  })
+
+  it('помечает каждый запрос идентификатором вкладки', async () => {
+    const { CLIENT_ID } = await import('@/api/client-id')
+    let sentHeader: unknown
+    api.defaults.adapter = async (config) => {
+      sentHeader = config.headers['X-Client-Id']
+      return { data: [], status: 200, statusText: 'OK', headers: {}, config }
+    }
+
+    await api.get('/tasks')
+
+    expect(CLIENT_ID).toMatch(/^[0-9a-f-]{36}$/)
+    expect(sentHeader).toBe(CLIENT_ID)
   })
 })

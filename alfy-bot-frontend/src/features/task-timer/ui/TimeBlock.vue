@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Maximize2, Minimize2, PanelTop } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
-import { useSse } from '@/composables/useSse'
 import { useTimerStore } from '../model/timer-store'
 import { useTimerDisplayStore } from '../model/timer-display-store'
 import TimerControls from './TimerControls.vue'
@@ -60,11 +59,6 @@ const handleVisibilityChange = async () => {
 onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   store.restoreSession()
-})
-
-useSse('/events', (event) => {
-  if (event === 'timer.updated')
-    void store.restoreSession()
 })
 
 onUnmounted(() => {

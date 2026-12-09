@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { safeAuthRedirect } from '@/lib/auth-redirect'
+import { CLIENT_ID, CLIENT_ID_HEADER } from './client-id'
 import { clearToken, getToken } from './tokenStorage'
 
 const USER_PROFILE_KEY = 'user_profile'
@@ -16,6 +17,7 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`
   }
+  config.headers[CLIENT_ID_HEADER] = CLIENT_ID
   return config
 })
 

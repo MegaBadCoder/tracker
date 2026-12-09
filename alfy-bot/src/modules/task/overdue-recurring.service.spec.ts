@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { OverdueRecurringService } from './overdue-recurring.service';
+import { UserEventsPort } from '../events/domain/user-events.port';
 import { TaskRepositoryPort } from './domain/task-repository.port';
 import { UserSettingsPort } from './domain/user-settings.port';
 import { TaskNumberPort } from './domain/task-number.port';
@@ -46,6 +47,7 @@ describe('OverdueRecurringService', () => {
   let repo: Record<string, jest.Mock>;
   let userSettings: Record<string, jest.Mock>;
   let taskNumbers: Record<string, jest.Mock>;
+  let events: { emit: jest.Mock; subscribe: jest.Mock };
 
   beforeEach(async () => {
     repo = {
@@ -80,6 +82,8 @@ describe('OverdueRecurringService', () => {
       listAllUserIds: jest.fn().mockResolvedValue([]),
     };
 
+    events = { emit: jest.fn(), subscribe: jest.fn() };
+
     taskNumbers = {
       allocate: jest.fn().mockResolvedValue(null),
     };
@@ -90,6 +94,7 @@ describe('OverdueRecurringService', () => {
         { provide: TaskRepositoryPort, useValue: repo },
         { provide: UserSettingsPort, useValue: userSettings },
         { provide: TaskNumberPort, useValue: taskNumbers },
+        { provide: UserEventsPort, useValue: events },
       ],
     }).compile();
 
@@ -450,6 +455,42 @@ describe('OverdueRecurringService', () => {
       );
 
       expect(repo.findOverdueRecurringCandidates).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('processForUser — событие tasks.changed', () => {
+    it('отправляет tasks.changed пользователю, если были просроченные задачи', async () => {
+      repo.findOverdueRecurringCandidates.mockResolvedValue([
+        makeTask({
+          id: 't1',
+          userId: 1,
+          dueDate: new Date('2026-04-28T09:00:00.000Z'),
+          completed: false,
+          isOverdue: false,
+          recurrence: dailyRule,
+          onMissed: 'freeze',
+          recurringParentId: null,
+          recurringCompletedCount: 0,
+        }),
+      ]);
+
+      await service.processForUser(
+        1,
+        'UTC',
+        new Date('2026-04-29T00:00:00.000Z'),
+      );
+
+      expect(events.emit).toHaveBeenCalledWith(1, 'tasks.changed');
+    });
+
+    it('не отправляет событие, если менять нечего', async () => {
+      await service.processForUser(
+        1,
+        'UTC',
+        new Date('2026-04-29T00:00:00.000Z'),
+      );
+
+      expect(events.emit).not.toHaveBeenCalled();
     });
   });
 });

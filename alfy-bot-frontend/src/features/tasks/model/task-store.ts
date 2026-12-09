@@ -114,6 +114,15 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   }
 
+  /** Перечитывает список задач без индикатора загрузки; при ошибке API оставляет текущий список. */
+  const refreshTasks = async () => {
+    try {
+      tasks.value = await fetchTaskSnapshot()
+    } catch (err) {
+      console.error('Ошибка обновления задач:', err)
+    }
+  }
+
   const fetchTask = async (taskId: string): Promise<Task> => {
     const { data } = await api.get<Record<string, unknown>>(`/tasks/${encodeURIComponent(taskId)}`)
     const task = parseTask(data)
@@ -448,6 +457,7 @@ export const useTaskStore = defineStore('tasks', () => {
     pomodoroTasks,
     highPriorityTasks,
     fetchTasks,
+    refreshTasks,
     fetchTaskSnapshot,
     fetchTask,
     createTask,

@@ -11,9 +11,11 @@ import {
   Put,
   Request,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtOrApiTokenGuard } from '../auth/guards/jwt-or-api-token.guard';
+import { TasksChangedInterceptor } from '../events/tasks-changed.interceptor';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { TaskService, UpdateTaskResponse } from './task.service';
 import { TimerSessionService } from './timer-session.service';
@@ -36,6 +38,7 @@ interface AuthRequest extends Request {
 @ApiTags('tasks')
 @ApiBearerAuth()
 @UseGuards(JwtOrApiTokenGuard)
+@UseInterceptors(TasksChangedInterceptor)
 @Controller('tasks')
 export class TaskController {
   constructor(

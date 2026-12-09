@@ -1,21 +1,56 @@
-<template>
-  <RouterView />
-  <Teleport to="body">
-    <TimeBlock />
-  </Teleport>
-</template>
-
 <script setup lang="ts">
-import { onMounted, provide } from 'vue'
+import { onMounted, onUnmounted, provide } from 'vue'
+import { CLIENT_ID } from '@/api/client-id'
+import { useSse } from '@/composables/useSse'
 import { useProjectStore } from '@/features/projects/model/project-store'
-import { TimeBlock } from '@/features/task-timer'
+import { TimeBlock, useTimerStore } from '@/features/task-timer'
+import { useTaskStore } from '@/features/tasks/model/task-store'
+
+const TASKS_REFRESH_DEBOUNCE_MS = 300
 
 const projectStore = useProjectStore()
+const taskStore = useTaskStore()
+const timerStore = useTimerStore()
 provide('taskTimerAvailable', true)
+
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleTasksRefresh() {
+  if (refreshTimer)
+    clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    void taskStore.refreshTasks()
+  }, TASKS_REFRESH_DEBOUNCE_MS)
+}
+
+function isOwnEvent(data: unknown): boolean {
+  return typeof data === 'object' && data !== null
+    && (data as { originClientId?: unknown }).originClientId === CLIENT_ID
+}
+
+useSse('/events', (event, data) => {
+  if (event === 'timer.updated')
+    void timerStore.restoreSession()
+  else if (event === 'tasks.changed' && !isOwnEvent(data))
+    scheduleTasksRefresh()
+})
 
 onMounted(() => {
   if (projectStore.projects.length === 0) {
     projectStore.fetchProjects()
   }
 })
+
+onUnmounted(() => {
+  if (refreshTimer)
+    clearTimeout(refreshTimer)
+})
 </script>
+
+<template>
+  <RouterView />
+  <Teleport to="body">
+    <TimeBlock />
+  </Teleport>
+</template>
