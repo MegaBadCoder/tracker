@@ -24,7 +24,9 @@ export class RecurringSeriesRepairService implements OnApplicationBootstrap {
       const members = all.filter(
         (t) => t.id === familyId || t.recurringParentId === familyId,
       );
-      const live = members.filter((t) => !t.completed && !t.isOverdue);
+      const live = members.filter(
+        (t) => !t.completed && !t.isOverdue && Boolean(t.recurrence),
+      );
       for (const member of members) {
         if (!member.recurrence) continue;
         const isDeadRoot =

@@ -655,13 +655,84 @@ describe('TaskService', () => {
       );
     });
 
-    it('бросает BadRequestException если задача isOverdue=true (immutable)', async () => {
-      repo.findById.mockResolvedValue(makeTask({ isOverdue: true }));
+    it('завершает задачу с isOverdue=true после freeze, сбрасывает isOverdue и не создаёт дубль', async () => {
+      repo.findById.mockResolvedValue(
+        makeTask({
+          id: 'task-1',
+          isOverdue: true,
+          recurrence: null,
+          recurringCompletedCount: 3,
+        }),
+      );
 
-      await expect(
-        service.update(1, 'task-1', { title: 'Новое' }),
-      ).rejects.toThrow(BadRequestException);
-      expect(repo.save).not.toHaveBeenCalled();
+      const result = await service.update(1, 'task-1', { completed: true });
+
+      expect(result.task.completed).toBe(true);
+      expect(result.task.isOverdue).toBe(false);
+      expect(result.task.recurringCompletedCount).toBe(3);
+      expect(result.nextInstance).toBeUndefined();
+      expect(repo.create).not.toHaveBeenCalled();
+      expect(repo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('при переносе dueDate задачи с isOverdue=true вперёд сбрасывает isOverdue', async () => {
+      const futureDue = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      repo.findById.mockResolvedValue(
+        makeTask({
+          id: 'task-1',
+          isOverdue: true,
+          recurrence: null,
+          dueDate: new Date('2020-01-01T10:00:00.000Z'),
+        }),
+      );
+
+      const result = await service.update(1, 'task-1', {
+        dueDate: futureDue.toISOString(),
+      });
+
+      expect(result.task.dueDate).toEqual(futureDue);
+      expect(result.task.isOverdue).toBe(false);
+    });
+
+    it('разрешает редактировать title задачи с isOverdue=true, сохраняя isOverdue', async () => {
+      repo.findById.mockResolvedValue(
+        makeTask({ id: 'task-1', isOverdue: true, recurrence: null }),
+      );
+
+      const result = await service.update(1, 'task-1', { title: 'Новое' });
+
+      expect(result.task.title).toBe('Новое');
+      expect(result.task.isOverdue).toBe(true);
+      expect(repo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('размороженная задача без recurrence на будущем слоте не блокирует создание преемника серии', async () => {
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const dayAfter = new Date(tomorrow.getTime() + 24 * 60 * 60 * 1000);
+      const active = makeTask({
+        id: 'active-1',
+        recurringParentId: 'root-1',
+        dueDate: tomorrow,
+        recurrence: { frequency: 'daily', interval: 1 },
+        isOverdue: false,
+      });
+      const unfrozenPast = makeTask({
+        id: 'root-1',
+        recurringParentId: null,
+        dueDate: dayAfter,
+        recurrence: null,
+        isOverdue: false,
+      });
+      repo.findById.mockImplementation(async (id) =>
+        id === 'active-1' ? active : unfrozenPast,
+      );
+      repo.findByParentId.mockResolvedValue([active, unfrozenPast]);
+
+      const result = await service.update(1, 'active-1', { completed: true });
+
+      expect(repo.create).toHaveBeenCalledTimes(1);
+      expect(result.nextInstance).toBeDefined();
+      expect(result.nextInstance?.id).not.toBe('root-1');
     });
 
     it('смена projectId обнуляет groupId в той же записи', async () => {
@@ -1406,6 +1477,7 @@ describe('TaskService', () => {
       const existing = makeTask({
         id: 'mat-1',
         recurringParentId: 'root-1',
+        recurrence: weekly,
         dueDate: nextMonday,
       });
       repo.findById.mockResolvedValue(source);
@@ -1881,6 +1953,7 @@ describe('TaskService', () => {
       const existingNext = makeTask({
         id: 'inst-1',
         recurringParentId: 'root-1',
+        recurrence: dailyRule,
         completed: false,
         dueDate: new Date('2026-04-06T10:00:00.000Z'),
         isAutoCreated: true,

@@ -279,10 +279,6 @@ export class TaskService {
     const task = await this.taskRepo.findById(id, userId);
     if (!task) throw new NotFoundException(`Task #${id} not found`);
 
-    if (task.isOverdue) {
-      throw new BadRequestException('Overdue task cannot be modified.');
-    }
-
     // Detect recurring complete/uncomplete transitions
     const isCompletingRecurring =
       dto.completed === true && !task.completed && task.recurrence;
@@ -396,6 +392,25 @@ export class TaskService {
       task.isAutoCreated = false;
     }
 
+    if (task.isOverdue) {
+      if (task.completed) {
+        task.isOverdue = false;
+      } else if (dueDate !== undefined) {
+        if (!task.dueDate) {
+          task.isOverdue = false;
+        } else {
+          const timezone = await this.userSettings.getTimezone(userId);
+          const nowLocal = shiftToUserWallClock(new Date(), timezone);
+          const startOfTodayLocal = new Date(nowLocal);
+          startOfTodayLocal.setUTCHours(0, 0, 0, 0);
+          const startOfTodayUtc = shiftBackToUtc(startOfTodayLocal, timezone);
+          if (task.dueDate >= startOfTodayUtc) {
+            task.isOverdue = false;
+          }
+        }
+      }
+    }
+
     if (isCompletingRecurring) {
       return this.completeRecurringTask(userId, task);
     }
@@ -430,15 +445,17 @@ export class TaskService {
     slotZoned: Date,
     timezone: string,
   ): Task | undefined {
-    const zoned = members.map((member) => ({
-      member,
-      dueDate: member.dueDate
-        ? shiftToUserWallClock(member.dueDate, timezone)
-        : null,
-      recurrenceAnchorDate: member.recurrenceAnchorDate
-        ? shiftToUserWallClock(member.recurrenceAnchorDate, timezone)
-        : null,
-    }));
+    const zoned = members
+      .filter((member) => Boolean(member.recurrence))
+      .map((member) => ({
+        member,
+        dueDate: member.dueDate
+          ? shiftToUserWallClock(member.dueDate, timezone)
+          : null,
+        recurrenceAnchorDate: member.recurrenceAnchorDate
+          ? shiftToUserWallClock(member.recurrenceAnchorDate, timezone)
+          : null,
+      }));
     const occupying = findOccupyingInstance(zoned, slotZoned);
     return occupying?.member;
   }

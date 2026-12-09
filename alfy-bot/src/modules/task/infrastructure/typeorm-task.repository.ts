@@ -159,8 +159,14 @@ export class TypeOrmTaskRepository extends TaskRepositoryPort {
             recurringParentId: parentId,
             completed: false,
             isOverdue: false,
+            recurrence: Not(IsNull()),
           },
-          { id: parentId, completed: false, isOverdue: false },
+          {
+            id: parentId,
+            completed: false,
+            isOverdue: false,
+            recurrence: Not(IsNull()),
+          },
         ]
       : [
           { recurringParentId: parentId, isOverdue: false },
