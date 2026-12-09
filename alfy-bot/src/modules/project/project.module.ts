@@ -9,6 +9,7 @@ import {
 } from '../../shared/entities';
 import { AuthModule } from '../auth/auth.module';
 import { TaskModule } from '../task/task.module';
+import { EventsModule } from '../events/events.module';
 import { ProjectRepositoryPort } from './domain/project-repository.port';
 import { ProjectColumnRepositoryPort } from './domain/project-column-repository.port';
 import { BoardGroupRepositoryPort } from './domain/board-group-repository.port';
@@ -49,6 +50,7 @@ import { ReleaseController } from './release.controller';
     ]),
     AuthModule,
     TaskModule,
+    EventsModule,
   ],
   controllers: [
     ProjectController,

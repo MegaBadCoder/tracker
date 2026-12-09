@@ -5,9 +5,11 @@ import {
   Patch,
   Request,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { TasksChangedInterceptor } from '../events/tasks-changed.interceptor';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { ProjectTaskService } from './project-task.service';
 import { MoveTaskDto } from './dto/move-task.dto';
@@ -20,6 +22,7 @@ interface AuthRequest extends Request {
 @ApiTags('project-tasks')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+@UseInterceptors(TasksChangedInterceptor)
 @Controller('projects/:projectId/tasks')
 export class ProjectTaskController {
   constructor(private readonly projectTaskService: ProjectTaskService) {}

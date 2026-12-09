@@ -11,6 +11,10 @@ import {
   seriesDueDate,
 } from './domain/recurrence.utils';
 import { shiftBackToUtc, shiftToUserWallClock } from './lib/timezone';
+import {
+  TASKS_CHANGED_EVENT,
+  UserEventsPort,
+} from '../events/domain/user-events.port';
 
 function clonePomodoroConfigFresh(src: PomodoroConfig): PomodoroConfig {
   const c = new PomodoroConfig();
@@ -29,6 +33,7 @@ export class OverdueRecurringService {
     private readonly taskRepo: TaskRepositoryPort,
     private readonly userSettings: UserSettingsPort,
     private readonly taskNumbers: TaskNumberPort,
+    private readonly events: UserEventsPort,
   ) {}
 
   async processAllUsersAtMidnight(nowUtc: Date): Promise<void> {
@@ -47,16 +52,19 @@ export class OverdueRecurringService {
     tz: string,
     nowUtc: Date,
   ): Promise<void> {
-    return this.taskRepo.exclusive(() =>
+    const processed = await this.taskRepo.exclusive(() =>
       this.processForUserInUnit(userId, tz, nowUtc),
     );
+    if (processed > 0) {
+      this.events.emit(userId, TASKS_CHANGED_EVENT);
+    }
   }
 
   private async processForUserInUnit(
     userId: number,
     tz: string,
     nowUtc: Date,
-  ): Promise<void> {
+  ): Promise<number> {
     const nowLocal = shiftToUserWallClock(nowUtc, tz);
     const startOfTodayLocal = new Date(nowLocal);
     startOfTodayLocal.setUTCHours(0, 0, 0, 0);
@@ -138,5 +146,6 @@ export class OverdueRecurringService {
         }
       }
     }
+    return candidates.length;
   }
 }
