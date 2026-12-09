@@ -37,7 +37,7 @@ function familyId(task: Task): string {
 }
 
 function isLiveCursor(task: Task): boolean {
-  return !task.completed && !task.isOverdue
+  return !task.completed && !task.isOverdue && Boolean(task.recurrence)
 }
 
 function occupiedSlotKeys(members: Task[]): Set<number> {
