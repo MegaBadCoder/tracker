@@ -7,24 +7,40 @@ export interface TimerSettings {
   taskId: string | null
 }
 
-export interface TimerSession {
-  lastStartTime: number | null
-  phase: number
+/** Настройки циклов помодоро, приходящие в снимке с сервера. */
+export type TimerSettingsSnapshot = Omit<TimerSettings, 'taskId'>
+
+/** Статус серверной сессии таймера. */
+export type TimerSessionStatus = 'idle' | 'running' | 'paused'
+
+/** Авторитетный снимок состояния таймера от `GET /tasks/timer` и `POST /tasks/timer/command`. */
+export interface TimerSnapshot {
+  sessionId: string | null
+  revision: number
+  serverNow: string
+  status: TimerSessionStatus
   taskId: string | null
-  countTimeAfterPause: number | null
-  taskSettings: Omit<TimerSettings, 'taskId'>
+  phase: number
+  phaseDurationMs: number
+  remainingMs: number | null
+  expiresAt: string | null
+  settings: TimerSettingsSnapshot | null
+}
+
+/** Допустимые команды серверного таймера. */
+export type TimerCommandType = 'start' | 'pause' | 'resume' | 'finish' | 'stop'
+
+/** Тело запроса `POST /tasks/timer/command`. */
+export interface TimerCommandPayload {
+  type: TimerCommandType
+  taskId?: string
+  expectedRevision?: number
+  commandId: string
 }
 
 export interface PhaseInfo {
   time: number
   name: string
-}
-
-export type SessionStateType = 'PAUSED' | 'ACTIVE' | 'EXPIRED' | 'INVALID'
-
-export interface SessionState {
-  type: SessionStateType
-  remainingTime?: number
 }
 
 export interface Task {
@@ -36,11 +52,9 @@ export interface Task {
   pomodoroCount: number
 }
 
-// Service Worker message types
-
 export interface TimerStartMessage {
   type: 'TIMER_START'
-  data: { id: string; expiresAt: number; phaseName: string }
+  data: { id: string; expiresAt: number; phaseName: string; revision: number }
 }
 
 export interface TimerPauseMessage {

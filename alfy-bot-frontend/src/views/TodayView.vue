@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/composables/useConfirm'
 import { useNow } from '@/composables/useNow'
 import { useProjectStore } from '@/features/projects/model/project-store'
-import { toTimerTask, useTimerStore } from '@/features/task-timer'
+import { getTaskTimerState, toTimerTask, useTimerStore } from '@/features/task-timer'
 import { formatDate, formatTaskCount } from '@/features/tasks/lib/formatters'
 import { shiftToSameTimeToday, splitTodayBuckets } from '@/features/tasks/lib/today'
 import { useTaskDetailHandlers } from '@/features/tasks/lib/use-task-detail-handlers'
@@ -135,6 +135,11 @@ function handleShowTimer(taskId: string) {
   const task = tasks.value.find(t => t.id === taskId)
   if (!task?.isPomodoroTask)
     return
+
+  if (getTaskTimerState(timerStore, taskId) !== 'idle') {
+    timerStore.toggleTimer()
+    return
+  }
 
   timerStore.startTask(toTimerTask(task))
 }

@@ -21,10 +21,15 @@ function parseSseBlock(block: string): { event: string, data: string } | null {
   return { event, data }
 }
 
-export function useSse(path: string, onEvent: SseHandler) {
+export interface UseSseOptions {
+  onReconnect?: () => void
+}
+
+export function useSse(path: string, onEvent: SseHandler, options?: UseSseOptions) {
   let abort: AbortController | null = null
   let retryMs = INITIAL_RETRY_MS
   let stopped = false
+  let hasConnectedOnce = false
   let retryTimer: ReturnType<typeof setTimeout> | null = null
 
   async function readStream(body: ReadableStream<Uint8Array>) {
@@ -78,6 +83,10 @@ export function useSse(path: string, onEvent: SseHandler) {
       throw new Error(`SSE ${res.status}`)
 
     retryMs = INITIAL_RETRY_MS
+    if (hasConnectedOnce) {
+      options?.onReconnect?.()
+    }
+    hasConnectedOnce = true
     await readStream(res.body)
   }
 

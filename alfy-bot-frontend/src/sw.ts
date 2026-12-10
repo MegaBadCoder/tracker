@@ -65,8 +65,8 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
   }
 
   if (payload.type === 'TIMER_START' && payload.data) {
-    const { id, expiresAt, phaseName } = payload.data as {
-      id: string; expiresAt: number; phaseName: string
+    const { id, expiresAt, phaseName, revision } = payload.data as {
+      id: string; expiresAt: number; phaseName: string; revision?: number
     }
     if (!id || !expiresAt) return
 
@@ -89,7 +89,7 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
       })
       const clients = await self.clients.matchAll({ type: 'window' })
       for (const client of clients) {
-        client.postMessage({ type: 'TIMER_PHASE_END', data: { id } })
+        client.postMessage({ type: 'TIMER_PHASE_END', data: { id, revision } })
       }
     }, delay)
     timers.set(id, handle)

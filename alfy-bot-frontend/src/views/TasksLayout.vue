@@ -29,20 +29,39 @@ function isOwnEvent(data: unknown): boolean {
     && (data as { originClientId?: unknown }).originClientId === CLIENT_ID
 }
 
+function parseRevision(data: unknown): number | undefined {
+  if (typeof data !== 'object' || data === null) return undefined
+  const raw = (data as { revision?: unknown }).revision
+  const num = Number(raw)
+  return Number.isFinite(num) ? num : undefined
+}
+
 useSse('/events', (event, data) => {
-  if (event === 'timer.updated')
-    void timerStore.restoreSession()
-  else if (event === 'tasks.changed' && !isOwnEvent(data))
+  if (event === 'timer.updated') {
+    timerStore.handleRemoteUpdate(parseRevision(data), isOwnEvent(data))
+  }
+  else if (event === 'tasks.changed' && !isOwnEvent(data)) {
     scheduleTasksRefresh()
+  }
+}, {
+  onReconnect: () => {
+    void timerStore.restoreSession()
+  },
 })
 
+function handleOnline() {
+  void timerStore.restoreSession()
+}
+
 onMounted(() => {
+  window.addEventListener('online', handleOnline)
   if (projectStore.projects.length === 0) {
     projectStore.fetchProjects()
   }
 })
 
 onUnmounted(() => {
+  window.removeEventListener('online', handleOnline)
   if (refreshTimer)
     clearTimeout(refreshTimer)
 })

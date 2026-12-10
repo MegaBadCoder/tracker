@@ -91,10 +91,10 @@ describe('Task links (e2e)', () => {
 
   it('сохраняет статический маршрут таймера', async () => {
     await request(app.getHttpServer())
-      .put('/api/tasks/timer')
+      .post('/api/tasks/timer/command')
       .set('Authorization', `Bearer ${token}`)
-      .send({ taskId, phase: 1, isActive: true })
-      .expect(200);
+      .send({ type: 'start', taskId })
+      .expect(201);
     const response = await request(app.getHttpServer())
       .get('/api/tasks/timer')
       .set('Authorization', `Bearer ${token}`)
@@ -102,7 +102,7 @@ describe('Task links (e2e)', () => {
     expect(response.body as unknown).toMatchObject({
       taskId,
       phase: 1,
-      isActive: true,
+      status: 'running',
     });
   });
 });

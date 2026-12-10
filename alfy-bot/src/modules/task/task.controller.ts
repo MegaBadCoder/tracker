@@ -4,6 +4,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Headers,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -15,7 +16,10 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtOrApiTokenGuard } from '../auth/guards/jwt-or-api-token.guard';
-import { TasksChangedInterceptor } from '../events/tasks-changed.interceptor';
+import {
+  CLIENT_ID_HEADER,
+  TasksChangedInterceptor,
+} from '../events/tasks-changed.interceptor';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { TaskService, UpdateTaskResponse } from './task.service';
 import { TimerSessionService } from './timer-session.service';
@@ -26,7 +30,7 @@ import { UpdateTaskDto } from './dto/update-task.dto';
 import { SetTaskGoalsDto } from './dto/set-task-goals.dto';
 import { UpdateChecklistDto } from './dto/update-checklist.dto';
 import { UpdatePomodoroConfigDto } from './dto/update-pomodoro-config.dto';
-import { UpsertTimerSessionDto } from './dto/upsert-timer-session.dto';
+import { TimerCommandDto } from './dto/timer-command.dto';
 import { ReorderInboxTasksDto } from './dto/reorder-inbox-tasks.dto';
 import { MoveTaskToInboxDto } from './dto/move-task-inbox.dto';
 import { MaterializeOccurrenceDto } from './dto/materialize-occurrence.dto';
@@ -77,24 +81,19 @@ export class TaskController {
 
   // Timer routes must be before :id routes to avoid route conflicts
   @Get('timer')
-  @ApiOperation({ summary: 'Получить последнюю сессию таймера' })
+  @ApiOperation({ summary: 'Получить актуальный снимок таймера' })
   async getActiveTimer(@Request() req: AuthRequest) {
-    return this.timerService.getLatest(req.user.sub);
+    return this.timerService.getSnapshot(req.user.sub);
   }
 
-  @Put('timer')
-  @ApiOperation({ summary: 'Создать/обновить сессию таймера' })
-  async upsertTimer(
+  @Post('timer/command')
+  @ApiOperation({ summary: 'Выполнить команду управления таймером' })
+  async executeTimerCommand(
     @Request() req: AuthRequest,
-    @Body() dto: UpsertTimerSessionDto,
+    @Body() dto: TimerCommandDto,
+    @Headers(CLIENT_ID_HEADER) originClientId?: string,
   ) {
-    return this.timerService.upsert(req.user.sub, dto);
-  }
-
-  @Delete('timer')
-  @ApiOperation({ summary: 'Деактивировать таймер' })
-  async deactivateTimer(@Request() req: AuthRequest) {
-    return this.timerService.deactivate(req.user.sub);
+    return this.timerService.executeCommand(req.user.sub, dto, originClientId);
   }
 
   // Inbox reorder/move routes must be before :id routes to avoid route conflicts
