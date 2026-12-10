@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThanOrEqual, Repository } from 'typeorm';
+import { withSqliteAccess } from '../../../shared/database/serialized-sqlite';
 import { TimerSession } from '../../../shared/entities/timer-session.entity';
 import { TimerSessionRepositoryPort } from '../domain/timer-session-repository.port';
 
@@ -13,7 +14,11 @@ export class TypeOrmTimerSessionRepository extends TimerSessionRepositoryPort {
     super();
   }
 
-  async findLatestByUser(
+  exclusive<T>(work: () => Promise<T>): Promise<T> {
+    return withSqliteAccess(this.repo.manager.connection, work);
+  }
+
+  async findByUser(
     userId: number,
     relations?: string[],
   ): Promise<TimerSession | null> {
@@ -24,10 +29,10 @@ export class TypeOrmTimerSessionRepository extends TimerSessionRepositoryPort {
     });
   }
 
-  async findExpiredActive(): Promise<TimerSession[]> {
+  async findExpiredRunning(now: Date): Promise<TimerSession[]> {
     return this.repo.find({
-      where: { isActive: true, expiresAt: LessThanOrEqual(new Date()) },
-      relations: ['task'],
+      where: { status: 'running', expiresAt: LessThanOrEqual(now) },
+      relations: ['task', 'task.pomodoroConfig'],
     });
   }
 

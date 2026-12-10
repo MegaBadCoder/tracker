@@ -6,7 +6,7 @@ import AppHeader from '@/components/AppHeader.vue'
 import PageContainer from '@/components/PageContainer.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useProjectStore } from '@/features/projects/model/project-store'
-import { toTimerTask, useTimerStore } from '@/features/task-timer'
+import { getTaskTimerState, toTimerTask, useTimerStore } from '@/features/task-timer'
 import { useReorderList } from '@/features/tasks/lib/dnd/use-reorder-list'
 import { useTaskDnd } from '@/features/tasks/lib/dnd/use-task-dnd'
 import { useHideOverdue } from '@/features/tasks/lib/use-hide-overdue'
@@ -114,6 +114,11 @@ function handleShowTimer(taskId: string) {
   const task = tasks.value.find(t => t.id === taskId)
   if (!task?.isPomodoroTask)
     return
+
+  if (getTaskTimerState(timerStore, taskId) !== 'idle') {
+    timerStore.toggleTimer()
+    return
+  }
 
   startTask(toTimerTask(task))
 }

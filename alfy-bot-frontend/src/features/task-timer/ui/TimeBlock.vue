@@ -46,8 +46,8 @@ watch(
 
 const handleVisibilityChange = async () => {
   if (document.visibilityState === 'visible') {
+    await store.restoreSession()
     if (store.phase > 0) {
-      store.recalcTimeBlock()
       store.ensureSWTimer()
     }
     if (isFullscreen.value && store.phase > 0) {
