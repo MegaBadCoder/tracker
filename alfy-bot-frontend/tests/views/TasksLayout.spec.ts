@@ -7,7 +7,11 @@ import TasksLayout from '@/views/TasksLayout.vue'
 
 let sseHandler: SseHandler | null = null
 const taskStore = { refreshTasks: vi.fn() }
-const timerStore = { phase: 0, restoreSession: vi.fn() }
+const timerStore = {
+  phase: 0,
+  restoreSession: vi.fn(),
+  handleRemoteUpdate: vi.fn(),
+}
 
 vi.mock('@/composables/useSse', () => ({
   useSse: (_path: string, handler: SseHandler) => {
@@ -79,6 +83,7 @@ describe('tasksLayout', () => {
       sseHandler = null
       taskStore.refreshTasks.mockReset()
       timerStore.restoreSession.mockReset()
+      timerStore.handleRemoteUpdate.mockReset()
     })
 
     afterEach(() => {
@@ -110,7 +115,7 @@ describe('tasksLayout', () => {
 
       sseHandler!('timer.updated', {})
 
-      expect(timerStore.restoreSession).toHaveBeenCalledTimes(1)
+      expect(timerStore.handleRemoteUpdate).toHaveBeenCalledWith(undefined, false)
       expect(taskStore.refreshTasks).not.toHaveBeenCalled()
     })
 
