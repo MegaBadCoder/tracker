@@ -197,11 +197,16 @@ describe('TimerSessionService', () => {
       storedSession = makeSession({ revision: 5 });
 
       await expect(
-        service.executeCommand(1, {
-          type: 'pause',
-          expectedRevision: 2,
-          commandId: 'stale',
-        }),
+        service.executeCommand(
+          1,
+          {
+            type: 'pause',
+            expectedRevision: 2,
+            commandId: 'stale',
+          },
+          undefined,
+          new Date('2026-12-10T10:10:00.000Z'),
+        ),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -289,6 +294,7 @@ describe('TimerSessionService', () => {
         1,
         { type: 'stop', expectedRevision: 4, commandId: 'stop-1' },
         'client-a',
+        new Date('2026-12-10T10:10:00.000Z'),
       );
 
       expect(stopped.status).toBe('idle');

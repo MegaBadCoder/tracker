@@ -136,7 +136,7 @@ function handleShowTimer(taskId: string) {
   if (!task?.isPomodoroTask)
     return
 
-  if (getTaskTimerState(timerStore, taskId) !== 'idle') {
+  if (getTaskTimerState(taskId, timerStore) !== 'idle') {
     timerStore.toggleTimer()
     return
   }
