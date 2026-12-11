@@ -2,6 +2,7 @@ import type { Task } from '@/features/tasks/model/types'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '@/api/client'
 import CurrentTaskWidget from '@/features/tasks/ui/CurrentTaskWidget.vue'
 import { useTaskStore } from '@/features/tasks/model/task-store'
 import { toTimerTask, useTimerStore } from '@/features/task-timer'
@@ -40,6 +41,56 @@ describe('currentTaskWidget', () => {
     vi.setSystemTime(NOW)
     setActivePinia(createPinia())
     vi.clearAllMocks()
+
+    let rev = 0
+    let currentTaskId: string | null = null
+    vi.mocked(api.post).mockImplementation(async (_url: string, body?: unknown) => {
+      const cmd = body as { type?: string; taskId?: string } | undefined
+      rev += 1
+      if (cmd?.type === 'start') {
+        currentTaskId = cmd.taskId ?? 'task-1'
+        return {
+          data: {
+            sessionId: 'session-1',
+            revision: rev,
+            serverNow: NOW.toISOString(),
+            status: 'running',
+            taskId: currentTaskId,
+            phase: 1,
+            phaseDurationMs: 25 * MINUTE,
+            remainingMs: null,
+            expiresAt: new Date(NOW.getTime() + 25 * MINUTE).toISOString(),
+            settings: {
+              pomodoroTime: 25,
+              breakTime: 5,
+              longBreakTime: 15,
+              longBreakInterval: 4,
+              countPomodoro: 2,
+            },
+          },
+        }
+      }
+      return {
+        data: {
+          sessionId: 'session-1',
+          revision: rev,
+          serverNow: NOW.toISOString(),
+          status: 'paused',
+          taskId: currentTaskId,
+          phase: 1,
+          phaseDurationMs: 25 * MINUTE,
+          remainingMs: 20 * MINUTE,
+          expiresAt: null,
+          settings: {
+            pomodoroTime: 25,
+            breakTime: 5,
+            longBreakTime: 15,
+            longBreakInterval: 4,
+            countPomodoro: 2,
+          },
+        },
+      }
+    })
   })
 
   afterEach(() => {
@@ -115,7 +166,7 @@ describe('currentTaskWidget', () => {
   it('тикающая сессия по этой задаче — метка вместо кнопки', async () => {
     const wrapper = mountWith([activeTask()])
     const timer = useTimerStore()
-    timer.startTask(toTimerTask(activeTask()))
+    await timer.startTask(toTimerTask(activeTask()))
     await wrapper.vm.$nextTick()
 
     expect(wrapper.text()).toContain('идёт')
@@ -126,8 +177,8 @@ describe('currentTaskWidget', () => {
   it('пауза сохраняет кнопку «Продолжить»', async () => {
     const wrapper = mountWith([activeTask()])
     const timer = useTimerStore()
-    timer.startTask(toTimerTask(activeTask()))
-    timer.pauseTimer()
+    await timer.startTask(toTimerTask(activeTask()))
+    await timer.pauseTimer()
     await wrapper.vm.$nextTick()
 
     expect(wrapper.text()).toContain('пауза')
@@ -138,12 +189,12 @@ describe('currentTaskWidget', () => {
   it('кнопка на паузе продолжает сессию, а не начинает заново', async () => {
     const wrapper = mountWith([activeTask()])
     const timer = useTimerStore()
-    timer.startTask(toTimerTask(activeTask()))
-    timer.pauseTimer()
+    await timer.startTask(toTimerTask(activeTask()))
+    await timer.pauseTimer()
     await wrapper.vm.$nextTick()
 
-    const resume = vi.spyOn(timer, 'toggleTimer').mockImplementation(() => {})
-    const restart = vi.spyOn(timer, 'startTask').mockImplementation(() => {})
+    const resume = vi.spyOn(timer, 'toggleTimer').mockImplementation(async () => {})
+    const restart = vi.spyOn(timer, 'startTask').mockImplementation(async () => {})
     await wrapper.find('button').trigger('click')
 
     expect(resume).toHaveBeenCalled()
@@ -153,7 +204,7 @@ describe('currentTaskWidget', () => {
   it('таймер по другой задаче кнопку не убирает', async () => {
     const wrapper = mountWith([activeTask()])
     const timer = useTimerStore()
-    timer.startTask(toTimerTask(activeTask({ id: 'другая' })))
+    await timer.startTask(toTimerTask(activeTask({ id: 'другая' })))
     timer.isActive = true
     await wrapper.vm.$nextTick()
 
