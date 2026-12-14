@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -22,6 +23,7 @@ import {
 } from '../events/tasks-changed.interceptor';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { TaskService, UpdateTaskResponse } from './task.service';
+import { DaySnapshotService } from './day-snapshot.service';
 import { TimerSessionService } from './timer-session.service';
 import { OverdueRecurringService } from './overdue-recurring.service';
 import { UserSettingsPort } from './domain/user-settings.port';
@@ -47,6 +49,7 @@ interface AuthRequest extends Request {
 export class TaskController {
   constructor(
     private readonly taskService: TaskService,
+    private readonly daySnapshots: DaySnapshotService,
     private readonly timerService: TimerSessionService,
     private readonly overdueService: OverdueRecurringService,
     private readonly userSettings: UserSettingsPort,
@@ -104,6 +107,15 @@ export class TaskController {
     @Body() dto: ReorderInboxTasksDto,
   ) {
     return this.taskService.reorderInboxTasks(req.user.sub, dto);
+  }
+
+  @Get('day-snapshots/:day')
+  @ApiOperation({ summary: 'План и итог календарного дня' })
+  async getDaySnapshots(@Request() req: AuthRequest, @Param('day') day: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      throw new BadRequestException('Укажите дату в формате ГГГГ-ММ-ДД');
+    }
+    return this.daySnapshots.getDay(req.user.sub, day);
   }
 
   @Get(':id')

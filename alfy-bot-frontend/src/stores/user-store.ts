@@ -70,6 +70,7 @@ export const useUserStore = defineStore('user', () => {
           photoUrl: data.photoUrl,
           phone: data.phone,
           timezone: data.timezone ?? 'UTC',
+          daySnapshotTime: data.daySnapshotTime ?? null,
           language: data.language ?? 'ru',
           firstDayOfWeek: data.firstDayOfWeek ?? 1,
           hasEmailAuth: data.hasEmailAuth ?? false,
@@ -90,6 +91,19 @@ export const useUserStore = defineStore('user', () => {
     } catch (err) {
       console.error('Failed to update timezone:', err)
       throw err
+    }
+  }
+
+  async function updateDaySnapshotTime(daySnapshotTime: string | null) {
+    const { data } = await api.patch<{ daySnapshotTime: string | null }>(
+      '/auth/day-snapshot-time',
+      { daySnapshotTime },
+    )
+    if (user.value) {
+      setUser({ ...user.value, daySnapshotTime: data.daySnapshotTime })
+    }
+    else {
+      await fetchMe()
     }
   }
 
@@ -137,6 +151,7 @@ export const useUserStore = defineStore('user', () => {
     logout,
     fetchMe,
     updateTimezone,
+    updateDaySnapshotTime,
     updateLanguage,
     updateFirstDayOfWeek,
   }

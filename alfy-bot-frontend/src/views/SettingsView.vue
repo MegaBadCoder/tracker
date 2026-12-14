@@ -116,6 +116,8 @@
       </p>
     </div>
 
+    <DaySnapshotSettings />
+
     <!-- Calendar language -->
     <div class="space-y-2">
       <label class="text-sm font-medium text-foreground">Язык календаря</label>
@@ -175,6 +177,7 @@ import { useUserStore } from '@/stores/user-store'
 import { linkEmail, changePassword } from '@/api/auth'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import DaySnapshotSettings from '@/components/DaySnapshotSettings.vue'
 import McpSettings from '@/features/mcp/ui/McpSettings.vue'
 
 const userStore = useUserStore()
@@ -303,7 +306,7 @@ const ALL_TIMEZONES = computed(() => {
   return zones.map((value) => ({ value, label: `${value} (${offsetLabel(value)})` }))
 })
 
-const selectedTimezone = ref(userStore.timezone)
+const selectedTimezone = computed(() => userStore.timezone)
 const searchQuery = ref('')
 const dropdownOpen = ref(false)
 
@@ -326,7 +329,6 @@ const filteredTimezones = computed(() => {
 })
 
 async function selectTimezone(tz: string) {
-  selectedTimezone.value = tz
   searchQuery.value = ''
   dropdownOpen.value = false
   await userStore.updateTimezone(tz)

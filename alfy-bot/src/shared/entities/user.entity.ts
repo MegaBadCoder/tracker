@@ -43,6 +43,9 @@ export class User {
   @Column({ nullable: true, default: 1 })
   firstDayOfWeek: number;
 
+  @Column({ type: 'varchar', nullable: true })
+  daySnapshotTime: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

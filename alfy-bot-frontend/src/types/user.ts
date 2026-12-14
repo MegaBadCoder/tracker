@@ -5,6 +5,7 @@ export interface UserProfile {
   photoUrl?: string
   phone?: string
   timezone?: string
+  daySnapshotTime?: string | null
   language?: string
   firstDayOfWeek?: number
   hasEmailAuth?: boolean

@@ -1,3 +1,4 @@
+export { DaySnapshot } from './day-snapshot.entity';
 export { User } from './user.entity';
 export { AuthMethod } from './auth-method.entity';
 export { Goal } from './goal.entity';

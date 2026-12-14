@@ -5,6 +5,7 @@ import {
   TaskDependency,
   PomodoroConfig,
   TimerSession,
+  DaySnapshot,
   User,
   Link,
   Goal,
@@ -45,6 +46,9 @@ import { WebPushNotificationAdapter } from '../notification/web-push-notificatio
 import { isTelegramEnabled } from '../../shared/config/telegram-enabled';
 import { TimerExpiryScheduler } from './infrastructure/timer-expiry.scheduler';
 import { OverdueRecurringScheduler } from './infrastructure/overdue-recurring.scheduler';
+import { DaySnapshotService } from './day-snapshot.service';
+import { DaySnapshotRepositoryPort } from './domain/day-snapshot-repository.port';
+import { TypeOrmDaySnapshotRepository } from './infrastructure/typeorm-day-snapshot.repository';
 import { TaskService } from './task.service';
 import { TimerSessionService } from './timer-session.service';
 import { OverdueRecurringService } from './overdue-recurring.service';
@@ -69,6 +73,7 @@ const notificationProviders = isTelegramEnabled()
       TaskDependency,
       PomodoroConfig,
       TimerSession,
+      DaySnapshot,
       User,
       Link,
       Goal,
@@ -85,6 +90,11 @@ const notificationProviders = isTelegramEnabled()
   ],
   controllers: [TaskController, TaskDependencyController],
   providers: [
+    DaySnapshotService,
+    {
+      provide: DaySnapshotRepositoryPort,
+      useClass: TypeOrmDaySnapshotRepository,
+    },
     TaskDependencyService,
     { provide: TaskDependencyPort, useClass: TypeOrmTaskDependencyRepository },
     { provide: TaskRepositoryPort, useClass: TypeOrmTaskRepository },
