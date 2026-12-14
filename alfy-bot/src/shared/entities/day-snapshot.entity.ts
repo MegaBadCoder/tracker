@@ -10,6 +10,8 @@ export interface DaySnapshotItem {
   durationMinutes: number;
   completed: boolean;
   isVirtual: boolean;
+  missed?: boolean;
+  recurrenceAnchorDate?: string | null;
   seriesId: string | null;
 }
 

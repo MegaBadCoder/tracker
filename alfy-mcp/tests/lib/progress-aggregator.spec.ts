@@ -23,10 +23,10 @@ const completedGoal: GoalSummary = {
   questions: [],
 };
 
-const pendingTask: TaskSummary = { id: 't-0000-0000-0000-000000000001', title: 'A', completed: false, dueDate: '2026-05-20T00:00:00.000Z' };
-const completedTask: TaskSummary = { id: 't-0000-0000-0000-000000000002', title: 'B', completed: true, dueDate: '2026-05-19T00:00:00.000Z' };
-const overdueTask: TaskSummary = { id: 't-0000-0000-0000-000000000003', title: 'C', completed: false, dueDate: '2026-05-10T00:00:00.000Z' };
-const noDateTask: TaskSummary = { id: 't-0000-0000-0000-000000000004', title: 'D', completed: false, dueDate: null };
+const pendingTask: TaskSummary = { status: 'scheduled' };
+const completedTask: TaskSummary = { status: 'completed' };
+const overdueTask: TaskSummary = { status: 'overdue' };
+const noDateTask: TaskSummary = { status: 'backlog' };
 
 // Analytics for question 10: today + yesterday filled
 const analyticsQ10: AnalyticsEntry[] = [
@@ -54,11 +54,11 @@ describe('aggregateProgress', () => {
 
   describe('task aggregation', () => {
     it('counts total, completed, overdue tasks correctly', () => {
-      const tasks = [pendingTask, completedTask, overdueTask, noDateTask];
+      const tasks = [pendingTask, completedTask, overdueTask, noDateTask, { status: 'missed' } as const];
       const report = aggregateProgress('today', [], tasks, new Map(), NOW);
-      expect(report.tasks.total).toBe(4);
+      expect(report.tasks.total).toBe(5);
+      expect(report.tasks.missed).toBe(1);
       expect(report.tasks.completed).toBe(1);
-      // overdueTask has dueDate before today and is not completed
       expect(report.tasks.overdue).toBe(1);
     });
 

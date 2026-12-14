@@ -39,8 +39,8 @@ const activeGoal = {
 };
 
 const tasks = [
-  { id: 1, title: 'Task A', completed: false, dueDate: '2026-05-20T00:00:00.000Z' },
-  { id: 2, title: 'Task B', completed: true, dueDate: null },
+  { id: 1, status: 'missed', title: 'Task A', completed: false, dueDate: '2026-05-20T00:00:00.000Z' },
+  { id: 2, status: 'completed', title: 'Task B', completed: true, dueDate: null },
 ];
 
 const analyticsQ10 = [
@@ -65,7 +65,7 @@ describe('progress tools', () => {
     it('fetches goals, tasks, and analytics in parallel', async () => {
       client.get
         .mockResolvedValueOnce([activeGoal])   // goals
-        .mockResolvedValueOnce(tasks)           // tasks
+        .mockResolvedValueOnce({ tasks, today: '2026-05-19' })           // tasks
         .mockResolvedValueOnce(analyticsQ10);   // analytics for q10
 
       await server.callTool('get_progress', { period: 'today' });
@@ -73,14 +73,14 @@ describe('progress tools', () => {
       const calls = (client.get as ReturnType<typeof vi.fn>).mock.calls;
       const paths = calls.map((c: unknown[]) => c[0]);
       expect(paths).toContain('/goals');
-      expect(paths).toContain('/tasks');
+      expect(paths).toContain('/tasks/agenda');
       expect(paths).toContain('/questions/10/analytics');
     });
 
     it('returns a ProgressReport with goals and tasks', async () => {
       client.get
         .mockResolvedValueOnce([activeGoal])
-        .mockResolvedValueOnce(tasks)
+        .mockResolvedValueOnce({ tasks, today: '2026-05-19' })
         .mockResolvedValueOnce(analyticsQ10);
 
       const result = await server.callTool('get_progress', { period: 'today' });
@@ -91,13 +91,14 @@ describe('progress tools', () => {
       expect(Array.isArray(parsed.goals)).toBe(true);
       expect(parsed.tasks).toHaveProperty('total');
       expect(parsed.tasks).toHaveProperty('completed');
-      expect(parsed.tasks).toHaveProperty('overdue');
+      expect(parsed.tasks).toMatchObject({ missed: 1, overdue: 0 });
+      expect(parsed.goals[0].answered).toBe(1);
     });
 
     it('passes period correctly to aggregator', async () => {
       client.get
         .mockResolvedValueOnce([activeGoal])
-        .mockResolvedValueOnce(tasks)
+        .mockResolvedValueOnce({ tasks, today: '2026-05-19' })
         .mockResolvedValueOnce(analyticsQ10);
 
       const result = await server.callTool('get_progress', { period: 'week' });
@@ -110,7 +111,7 @@ describe('progress tools', () => {
       const goalNoQuestions = { ...activeGoal, questions: [] };
       client.get
         .mockResolvedValueOnce([goalNoQuestions])
-        .mockResolvedValueOnce(tasks);
+        .mockResolvedValueOnce({ tasks, today: '2026-05-19' });
 
       await server.callTool('get_progress', { period: 'today' });
 
@@ -123,7 +124,7 @@ describe('progress tools', () => {
     it('uses default period=today when not specified', async () => {
       client.get
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([]);
+        .mockResolvedValueOnce({ tasks: [], today: '2026-05-19' });
 
       const result = await server.callTool('get_progress', {});
       const parsed = JSON.parse(result.content[0].text);

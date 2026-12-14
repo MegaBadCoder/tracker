@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Put,
   Request,
   UseGuards,
@@ -22,6 +23,7 @@ import {
   TasksChangedInterceptor,
 } from '../events/tasks-changed.interceptor';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
+import { buildAgenda, buildSchedule } from './domain/task-agenda';
 import { TaskService, UpdateTaskResponse } from './task.service';
 import { DaySnapshotService } from './day-snapshot.service';
 import { TimerSessionService } from './timer-session.service';
@@ -39,6 +41,15 @@ import { MaterializeOccurrenceDto } from './dto/materialize-occurrence.dto';
 
 interface AuthRequest extends Request {
   user: JwtPayload;
+}
+
+function isCalendarDay(value: string): boolean {
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value
+  );
 }
 
 @ApiTags('tasks')
@@ -109,10 +120,45 @@ export class TaskController {
     return this.taskService.reorderInboxTasks(req.user.sub, dto);
   }
 
+  @Get('agenda')
+  @ApiOperation({ summary: 'Задачи со статусом в часовом поясе пользователя' })
+  async agenda(@Request() req: AuthRequest) {
+    const userId = req.user.sub;
+    const tasks = await this.taskService.getAll(userId);
+    const timezone = await this.userSettings.getTimezone(userId);
+    return buildAgenda(tasks, timezone, new Date());
+  }
+
+  @Get('schedule')
+  @ApiOperation({ summary: 'Расписание с прогнозом повторений за период' })
+  async schedule(
+    @Request() req: AuthRequest,
+    @Query('from') from: string,
+    @Query('to') to: string,
+  ) {
+    if (
+      !isCalendarDay(from) ||
+      !isCalendarDay(to) ||
+      from > to ||
+      Date.parse(to) - Date.parse(from) >= 366 * 86_400_000
+    ) {
+      throw new BadRequestException(
+        'Укажите период до 366 дней в формате ГГГГ-ММ-ДД',
+      );
+    }
+    const userId = req.user.sub;
+    const tasks = await this.taskService.getAll(userId);
+    const timezone = await this.userSettings.getTimezone(userId);
+    return buildSchedule(tasks, timezone, new Date(), from, to);
+  }
+
   @Get('day-snapshots/:day')
   @ApiOperation({ summary: 'План и итог календарного дня' })
-  async getDaySnapshots(@Request() req: AuthRequest, @Param('day') day: string) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+  async getDaySnapshots(
+    @Request() req: AuthRequest,
+    @Param('day') day: string,
+  ) {
+    if (!isCalendarDay(day)) {
       throw new BadRequestException('Укажите дату в формате ГГГГ-ММ-ДД');
     }
     return this.daySnapshots.getDay(req.user.sub, day);

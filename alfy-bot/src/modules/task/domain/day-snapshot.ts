@@ -1,7 +1,11 @@
 import type { Task } from '../../../shared/entities';
 import type { DaySnapshotItem } from '../../../shared/entities/day-snapshot.entity';
 import { shiftToUserWallClock } from '../lib/timezone';
-import { isOccurrenceOnSeries, seriesDueDate } from './recurrence.utils';
+import {
+  computeNextDueDate,
+  findNextOccurrenceOnOrAfter,
+  seriesDueDate,
+} from './recurrence.utils';
 
 function durationMinutes(task: Task): number {
   const config = task.pomodoroConfig;
@@ -33,8 +37,36 @@ function toItem(task: Task, local: Date, isVirtual: boolean): DaySnapshotItem {
     durationMinutes: minutes ? durationMinutes(task) : 0,
     completed: !isVirtual && task.completed,
     isVirtual,
+    missed: !isVirtual && !task.completed && Boolean(task.isOverdue),
+    recurrenceAnchorDate: isVirtual
+      ? null
+      : (task.recurrenceAnchorDate?.toISOString() ?? null),
     seriesId: task.recurringParentId ?? (task.recurrence ? task.id : null),
   };
+}
+
+/** Вычисляет местные даты следующих вхождений при выполнении текущего и каждого запланированного повтора. */
+export function* projectedDates(
+  task: Task,
+  timezone: string,
+  today: string,
+  completed: number,
+) {
+  const slot = seriesDueDate(task);
+  if (!slot || !task.recurrence || task.completed || task.isOverdue) return;
+  let count = completed + 1;
+  let next = findNextOccurrenceOnOrAfter(
+    shiftToUserWallClock(slot, timezone),
+    task.recurrence,
+    new Date(today),
+    count,
+  );
+  while (next && next.getUTCFullYear() <= 9999) {
+    yield next;
+    const previous = next;
+    next = computeNextDueDate(previous, task.recurrence, ++count);
+    if (next && next <= previous) return;
+  }
 }
 
 /** Возвращает события локального дня YYYY-MM-DD, включая ещё не созданные вхождения серий. */
@@ -43,26 +75,47 @@ export function buildDayItems(
   day: string,
   timezone: string,
 ): DaySnapshotItem[] {
-  const items: DaySnapshotItem[] = [];
+  return buildCalendarDays(tasks, day, day, timezone, day).get(day) ?? [];
+}
+
+/** Возвращает события по местным датам включительно. Виртуальные повторы начинаются с указанной даты. */
+export function buildCalendarDays(
+  tasks: Task[],
+  from: string,
+  to: string,
+  timezone: string,
+  virtualFrom: string,
+) {
+  const days = new Map<string, DaySnapshotItem[]>();
   const occupied = new Set<string>();
   const sources = new Map<string, Task>();
-  const start = new Date(day + 'T00:00:00Z');
-  const onDay = (date: Date) => date.toISOString().slice(0, 10) === day;
-
+  const counts = new Map(
+    tasks.map((task) => [task.id, task.recurringCompletedCount]),
+  );
+  const roots = new Set(
+    tasks.map((task) => task.recurringParentId).filter(Boolean),
+  );
+  const dateKey = (date: Date) => date.toISOString().slice(0, 10);
+  function add(day: string, item: DaySnapshotItem) {
+    const items = days.get(day) ?? [];
+    items.push(item);
+    days.set(day, items);
+  }
   for (const task of tasks) {
     const family = task.recurringParentId ?? task.id;
     if (task.dueDate) {
       const local = shiftToUserWallClock(task.dueDate, timezone);
-      if (onDay(local)) {
-        items.push(toItem(task, local, false));
-        occupied.add(family);
+      const day = dateKey(local);
+      occupied.add(family + ':' + day);
+      if (day >= from && day <= to) {
+        const item = toItem(task, local, false);
+        if (roots.has(task.id)) item.seriesId = task.id;
+        add(day, item);
       }
     }
-    if (
-      task.recurrenceAnchorDate &&
-      onDay(shiftToUserWallClock(task.recurrenceAnchorDate, timezone))
-    ) {
-      occupied.add(family);
+    if (task.recurrenceAnchorDate) {
+      const anchor = shiftToUserWallClock(task.recurrenceAnchorDate, timezone);
+      occupied.add(family + ':' + dateKey(anchor));
     }
     if (!task.recurrence || task.completed || task.isOverdue) continue;
     const previous = sources.get(family);
@@ -78,17 +131,20 @@ export function buildDayItems(
   }
 
   for (const [family, task] of sources) {
-    const slot = seriesDueDate(task);
-    if (occupied.has(family) || !task.recurrence || !slot) continue;
-    const origin = shiftToUserWallClock(slot, timezone);
-    if (origin >= start) continue;
-    const occurs = isOccurrenceOnSeries(
-      origin,
-      task.recurrence,
-      start,
-      task.recurringCompletedCount,
-    );
-    if (occurs) items.push(toItem(task, origin, true));
+    if (virtualFrom > to) continue;
+    const count = counts.get(family) ?? task.recurringCompletedCount ?? 0;
+    const start =
+      task.recurrence?.endCount || from < virtualFrom ? virtualFrom : from;
+    for (const next of projectedDates(task, timezone, start, count)) {
+      const day = dateKey(next);
+      if (day > to) break;
+      if (day >= from && !occupied.has(family + ':' + day)) {
+        add(day, toItem(task, next, true));
+      }
+    }
   }
-  return items.sort((a, b) => (a.startMinutes ?? -1) - (b.startMinutes ?? -1));
+  for (const items of days.values()) {
+    items.sort((a, b) => (a.startMinutes ?? -1) - (b.startMinutes ?? -1));
+  }
+  return days;
 }

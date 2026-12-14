@@ -1,3 +1,5 @@
+import type { AgendaTask } from './task-agenda.js';
+
 export interface AnalyticsEntry {
   date: string;
   answer_text: string | null;
@@ -15,12 +17,7 @@ export interface GoalSummary {
   questions: Array<{ id: number }>;
 }
 
-export interface TaskSummary {
-  id: string;
-  title: string;
-  completed: boolean;
-  dueDate: string | null;
-}
+export type TaskSummary = Pick<AgendaTask, 'status'>;
 
 export interface ProgressReport {
   goals: Array<{
@@ -31,11 +28,7 @@ export interface ProgressReport {
     missed: number;
     streak: number;
   }>;
-  tasks: {
-    total: number;
-    completed: number;
-    overdue: number;
-  };
+  tasks: Record<TaskSummary['status'] | 'total', number>;
 }
 
 /**
@@ -65,23 +58,8 @@ export function aggregateProgress(
   const periodStart = period === 'today' ? todayStr : formatDate(subtractDays(now, 6));
 
   // --- Task aggregation ---
-  const todayDate = parseDate(todayStr);
-  const taskAgg = tasks.reduce(
-    (acc, t) => {
-      acc.total++;
-      if (t.completed) {
-        acc.completed++;
-      } else if (t.dueDate !== null) {
-        const due = new Date(t.dueDate);
-        // Strip time — compare date only
-        const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-        const nowDay = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate());
-        if (dueDay < nowDay) acc.overdue++;
-      }
-      return acc;
-    },
-    { total: 0, completed: 0, overdue: 0 },
-  );
+  const taskAgg = { total: tasks.length, active: 0, scheduled: 0, overdue: 0, missed: 0, backlog: 0, completed: 0 };
+  for (const task of tasks) taskAgg[task.status]++;
 
   // --- Goal aggregation ---
   const goalResults = goals.map((goal) => {
@@ -185,10 +163,4 @@ function subtractDays(d: Date, days: number): Date {
   const result = new Date(d);
   result.setDate(result.getDate() - days);
   return result;
-}
-
-function parseDate(dateStr: string): Date {
-  // Parse YYYY-MM-DD as local date
-  const [y, m, day] = dateStr.split('-').map(Number);
-  return new Date(y, (m as number) - 1, day as number);
 }

@@ -102,8 +102,13 @@ export class OverdueRecurringService {
           slotZoned,
         );
 
+      const nextZoned = findNextOccurrenceOnOrAfter(
+        zonedDue,
+        rule,
+        startOfTodayLocal,
+        completedCount,
+      );
       if (task.onMissed === 'freeze') {
-        const nextZoned = computeNextDueDate(zonedDue, rule, completedCount);
         const occupied = nextZoned ? slotOccupied(nextZoned) : false;
         const nextDate =
           nextZoned && !occupied ? shiftBackToUtc(nextZoned, tz) : null;
@@ -125,12 +130,6 @@ export class OverdueRecurringService {
         await this.taskRepo.freezeAndCreateNext(task.id, successorData);
       } else {
         // 'shift'
-        const nextZoned = findNextOccurrenceOnOrAfter(
-          zonedDue,
-          rule,
-          startOfTodayLocal,
-          completedCount,
-        );
         let cursor = nextZoned;
         while (cursor && slotOccupied(cursor)) {
           cursor = computeNextDueDate(cursor, rule, completedCount);

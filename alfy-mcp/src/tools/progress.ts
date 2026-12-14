@@ -1,8 +1,9 @@
+import type { Agenda } from '../lib/task-agenda.js';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AlfyRestClient } from '../rest-client.js';
 import { aggregateProgress } from '../lib/progress-aggregator.js';
-import type { GoalSummary, TaskSummary, AnalyticsEntry } from '../lib/progress-aggregator.js';
+import type { GoalSummary, AnalyticsEntry } from '../lib/progress-aggregator.js';
 
 function toText(data: unknown): { content: [{ type: 'text'; text: string }] } {
   return { content: [{ type: 'text', text: JSON.stringify(data) }] };
@@ -12,7 +13,7 @@ export function registerProgressTools(server: McpServer, client: AlfyRestClient)
   server.registerTool(
     'get_progress',
     {
-      description: 'Get an aggregated progress report for today or the past week',
+      description: 'Отчёт по целям за сегодня или неделю и текущее количество задач по каждому статусу',
       inputSchema: {
         period: z.enum(['today', 'week']).optional().describe('Reporting period: "today" or "week" (default: today)'),
       },
@@ -21,9 +22,9 @@ export function registerProgressTools(server: McpServer, client: AlfyRestClient)
       const activePeriod: 'today' | 'week' = period ?? 'today';
 
       // Fetch goals and tasks in parallel first
-      const [goals, tasks] = await Promise.all([
+      const [goals, agenda] = await Promise.all([
         client.get<GoalSummary[]>('/goals'),
-        client.get<TaskSummary[]>('/tasks'),
+        client.get<Agenda>('/tasks/agenda'),
       ]);
 
       // Collect all unique question IDs from all goals
@@ -44,7 +45,7 @@ export function registerProgressTools(server: McpServer, client: AlfyRestClient)
 
       const analyticsByQuestion = new Map<number, AnalyticsEntry[]>(analyticsEntries);
 
-      const report = aggregateProgress(activePeriod, goals, tasks, analyticsByQuestion, new Date());
+      const report = aggregateProgress(activePeriod, goals, agenda.tasks, analyticsByQuestion, new Date(agenda.today + 'T12:00:00'));
 
       return toText(report);
     },

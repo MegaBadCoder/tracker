@@ -35,11 +35,11 @@ const ID_C = '00000000-0000-4000-8000-000000000003';
 const ID_NEW = '00000000-0000-4000-8000-000000000010';
 const ID_NONE = '00000000-0000-4000-8000-000000000999';
 
-const sampleTasks = [
-  { id: ID_A, title: 'Task A', completed: false, dueDate: '2026-05-20T00:00:00.000Z', projectId: 'proj-1' },
-  { id: ID_B, title: 'Task B', completed: true, dueDate: null, projectId: 'proj-1' },
-  { id: ID_C, title: 'Task C', completed: false, dueDate: '2026-05-15T00:00:00.000Z', projectId: 'proj-2' },
-];
+const sampleTasks = { today: '2026-05-21', timezone: 'UTC', tasks: [
+  { id: ID_A, status: 'overdue', localDay: '2026-05-20', title: 'Task A', completed: false, dueDate: '2026-05-20T00:00:00.000Z', projectId: 'proj-1' },
+  { id: ID_B, status: 'completed', localDay: null, title: 'Task B', completed: true, dueDate: null, projectId: 'proj-1' },
+  { id: ID_C, status: 'overdue', localDay: '2026-05-15', title: 'Task C', completed: false, dueDate: '2026-05-15T00:00:00.000Z', projectId: 'proj-2' },
+] };
 
 describe('task tools', () => {
   let client: ReturnType<typeof makeClient>;
@@ -56,10 +56,10 @@ describe('task tools', () => {
       expect(server._tools['list_tasks']).toBeDefined();
     });
 
-    it('calls GET /tasks', async () => {
+    it('calls GET /tasks/agenda', async () => {
       client.get.mockResolvedValueOnce(sampleTasks);
       await server.callTool('list_tasks', {});
-      expect(client.get).toHaveBeenCalledWith('/tasks');
+      expect(client.get).toHaveBeenCalledWith('/tasks/agenda');
     });
 
     it('returns all tasks when no filter given', async () => {
@@ -116,7 +116,7 @@ describe('task tools', () => {
     it('calls GET /tasks (not /tasks/:id)', async () => {
       client.get.mockResolvedValueOnce(sampleTasks);
       await server.callTool('get_task', { id: ID_A });
-      expect(client.get).toHaveBeenCalledWith('/tasks');
+      expect(client.get).toHaveBeenCalledWith('/tasks/agenda');
       expect(client.get).not.toHaveBeenCalledWith(`/tasks/${ID_A}`);
     });
   });
