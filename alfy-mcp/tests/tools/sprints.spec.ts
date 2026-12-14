@@ -148,7 +148,7 @@ describe('sprint tools through MCP', () => {
   });
 
   it('filters task listing by sprint or backlog', async () => {
-    rest.get.mockResolvedValue([{ id: 'a', sprintId: SPRINT }, { id: 'b', sprintId: null }]);
+    rest.get.mockResolvedValue({ tasks: [{ id: 'a', sprintId: SPRINT }, { id: 'b', sprintId: null }] });
     const inSprint = await client.callTool({ name: 'list_tasks', arguments: { sprint_id: SPRINT } });
     expect(inSprint.content).toEqual([{ type: 'text', text: JSON.stringify([{ id: 'a', sprintId: SPRINT }]) }]);
     const backlog = await client.callTool({ name: 'list_tasks', arguments: { sprint_id: null } });

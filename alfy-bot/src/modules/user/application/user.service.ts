@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { User } from '../../../shared/entities';
 import { UserRepositoryPort } from '../domain/user-repository.port';
 
@@ -46,6 +46,13 @@ export class UserService {
     user.timezone = timezone;
     await this.userRepo.save(user);
     return timezone;
+  }
+
+  async updateDaySnapshotTime(userId: number, time: string | null) {
+    const user = await this.userRepo.findOneById(userId);
+    if (!user) throw new NotFoundException('Пользователь не найден');
+    user.daySnapshotTime = time;
+    await this.userRepo.save(user);
   }
 
   async updateLanguage(userId: number, language: string): Promise<string> {

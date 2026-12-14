@@ -432,12 +432,17 @@ export class AuthService {
       timezone: user.timezone ?? 'UTC',
       language: user.language ?? 'ru',
       firstDayOfWeek: user.firstDayOfWeek ?? 1,
+      daySnapshotTime: user.daySnapshotTime ?? null,
       hasEmailAuth: !!emailMethod?.emailVerified,
     };
   }
 
   async updateTimezone(userId: number, timezone: string): Promise<string> {
     return this.userService.updateTimezone(userId, timezone);
+  }
+
+  async updateDaySnapshotTime(userId: number, time: string | null) {
+    await this.userService.updateDaySnapshotTime(userId, time);
   }
 
   async updateLanguage(userId: number, language: string): Promise<string> {

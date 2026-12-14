@@ -1,70 +1,59 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AlfyRestClient } from '../rest-client.js';
+import { isOpen, taskStatuses } from '../lib/task-agenda.js';
+import { loadAgenda, range, registerAgendaTools } from './agenda.js';
 import { RestError } from '../rest-client.js';
 
 function toText(data: unknown): { content: [{ type: 'text'; text: string }] } {
   return { content: [{ type: 'text', text: JSON.stringify(data) }] };
 }
 
-interface TaskItem {
-  id: string;
-  title: string;
-  completed: boolean;
-  dueDate: string | null;
-  projectId?: string | null;
-  sprintId?: string | null;
-}
+const recurrence = z.object({
+  frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
+  interval: z.number().int().min(1).default(1),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional().describe('Дни недели от 0 (воскресенье) до 6 (суббота)'),
+  dayOfMonth: z.number().int().min(1).max(31).optional(),
+  endCount: z.number().int().min(1).optional(),
+  endDate: z.string().date().or(z.string().datetime({ offset: true })).optional(),
+}).strict();
+
+const onMissed = z.enum(['shift', 'freeze']).optional().describe('shift — сдвинуть, freeze — сохранить пропуск в истории');
 
 export function registerTaskTools(server: McpServer, client: AlfyRestClient): void {
+  registerAgendaTools(server, client);
   server.registerTool(
     'list_tasks',
     {
-      description: 'List tasks with optional client-side filters',
+      description: 'Все записи с местной датой и статусом. Для планирования дня используй get_today. Повторения в разные дни не являются дублями.',
       inputSchema: {
         project_id: z.string().optional().describe('Filter by project UUID'),
         sprint_id: z.string().uuid().nullable().optional().describe('UUID спринта; null — задачи бэклога'),
-        status: z.enum(['pending', 'completed']).optional().describe('Filter by completion status'),
-        due_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Include tasks with dueDate >= this date (YYYY-MM-DD)'),
-        due_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Include tasks with dueDate <= this date (YYYY-MM-DD)'),
+        status: z.enum([...taskStatuses, 'pending', 'open']).optional().describe('pending — сегодня и просроченные, open — также будущие и без даты. missed — пропуски, backlog — без даты.'),
+        ...range,
       },
     },
-    async ({ project_id, sprint_id, status, due_from, due_to }) => {
-      const tasks = await client.get<TaskItem[]>('/tasks');
-      let result: TaskItem[] = tasks;
-
-      if (project_id !== undefined) {
-        result = result.filter((t) => t.projectId === project_id);
-      }
-      if (sprint_id !== undefined) {
-        result = result.filter((t) => (t.sprintId ?? null) === sprint_id);
-      }
-      if (status === 'completed') {
-        result = result.filter((t) => t.completed);
-      } else if (status === 'pending') {
-        result = result.filter((t) => !t.completed);
-      }
-      if (due_from !== undefined) {
-        result = result.filter((t) => t.dueDate !== null && t.dueDate.slice(0, 10) >= due_from);
-      }
-      if (due_to !== undefined) {
-        result = result.filter((t) => t.dueDate !== null && t.dueDate.slice(0, 10) <= due_to);
-      }
-
-      return toText(result);
+    async ({ sprint_id, status, ...filter }) => {
+      const { tasks } = await loadAgenda(client, filter);
+      return toText(tasks.filter(task => {
+        if (sprint_id !== undefined && (task.sprintId ?? null) !== sprint_id) return false;
+        if (status === 'pending') return task.status === 'active' || task.status === 'overdue';
+        if (status === 'open') return isOpen(task);
+        return status === undefined || task.status === status;
+      }));
     },
   );
 
   server.registerTool(
     'get_task',
     {
-      description: 'Get a single task by ID (fetches list and filters by id — fail loud if not found)',
+      description: 'Получить задачу по ID с её статусом и серией',
       inputSchema: {
         id: z.string().uuid().describe('Task UUID'),
       },
     },
     async ({ id }) => {
-      const tasks = await client.get<TaskItem[]>('/tasks');
+      const { tasks } = await loadAgenda(client, {});
       const task = tasks.find((t) => t.id === id);
       if (task === undefined) {
         throw new RestError(404, `Task with id ${id} not found`);
@@ -76,8 +65,10 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
   server.registerTool(
     'create_task',
     {
-      description: 'Create a new task',
+      description: 'Для регулярного расписания создай одну задачу с recurrence и dueDate первого вхождения. Не создавай отдельные задачи на каждый день.',
       inputSchema: {
+        recurrence: recurrence.optional(),
+        onMissed,
         title: z.string().min(1).describe('Task title'),
         description: z.string().optional().describe('Task description'),
         priority: z.enum(['high', 'medium', 'low']).optional().describe('Task priority'),
@@ -93,19 +84,8 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
       },
     },
     async (args) => {
-      const body: Record<string, unknown> = {};
-      if (args.title !== undefined) body['title'] = args.title;
-      if (args.description !== undefined) body['description'] = args.description;
-      if (args.priority !== undefined) body['priority'] = args.priority;
-      if (args.dueDate !== undefined) body['dueDate'] = args.dueDate;
-      if (args.deadline !== undefined) body['deadline'] = args.deadline;
-      if (args.durationMinutes !== undefined) body['durationMinutes'] = args.durationMinutes;
-      if (args.location !== undefined) body['location'] = args.location;
-      if (args.tags !== undefined) body['tags'] = args.tags;
-      if (args.projectId !== undefined) body['projectId'] = args.projectId;
-      if (args.columnId !== undefined) body['columnId'] = args.columnId;
-      if (args.groupId !== undefined) body['groupId'] = args.groupId;
-      if (args.sprintId !== undefined) body['sprintId'] = args.sprintId;
+      if (args.recurrence && !args.dueDate) throw new Error('Для серии укажите dueDate первого вхождения');
+      const body = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
       const created = await client.post('/tasks', body);
       return toText(created);
     },
@@ -114,8 +94,11 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
   server.registerTool(
     'update_task',
     {
-      description: 'Update task fields',
+      description: 'Изменить задачу или расписание. Передай полное правило recurrence или null для отключения повторов.',
       inputSchema: {
+        recurrence: recurrence.nullable().optional(),
+        onMissed,
+        rescheduleScope: z.enum(['this', 'subsequent']).optional().describe('Перенести только это вхождение или также последующие'),
         id: z.string().uuid().describe('Task UUID'),
         title: z.string().optional().describe('New title'),
         description: z.string().optional().describe('New description'),
@@ -132,6 +115,10 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
       },
     },
     async ({ id, ...rest }) => {
+      if (rest.recurrence && !rest.dueDate) {
+        const task = await client.get<{ dueDate: string | null }>(`/tasks/${id}`);
+        if (!task.dueDate) throw new Error('Для серии укажите dueDate первого вхождения');
+      }
       const body: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(rest)) {
         if (v !== undefined) body[k] = v;
@@ -147,7 +134,7 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
   server.registerTool(
     'complete_task',
     {
-      description: 'Mark a task as completed',
+      description: 'Закрыть конкретную задачу. nextInstance — следующий экземпляр серии, его не нужно закрывать вместе с текущим.',
       inputSchema: {
         id: z.string().uuid().describe('Task UUID'),
       },

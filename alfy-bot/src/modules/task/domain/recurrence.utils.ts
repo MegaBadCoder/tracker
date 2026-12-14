@@ -270,36 +270,29 @@ export function buildNextInstance(
   };
 }
 
-/**
- * Find the first occurrence on or after `refDateUtc` by iteratively advancing
- * `currentDue` via `computeNextDueDate`. Returns null if the series ends before
- * reaching `refDateUtc`. Bounded at 500 iterations to avoid runaway loops.
- *
- * @param completedCount — passed through to `computeNextDueDate` for endCount checks.
- */
+/** Возвращает первое вхождение после текущего с датой не раньше refDateUtc. Все даты заданы в местном времени через поля UTC. */
 export function findNextOccurrenceOnOrAfter(
   currentDue: Date,
   rule: RecurrenceRule,
   refDateUtc: Date,
   completedCount = 0,
 ): Date | null {
-  const MAX_ITERATIONS = 500;
+  if (!Number.isFinite(refDateUtc.getTime())) return null;
   let cursor = currentDue;
-
-  for (let i = 0; i < MAX_ITERATIONS; i++) {
-    const next = computeNextDueDate(cursor, rule, completedCount);
-    if (next === null) return null;
-
-    if (next.getTime() >= refDateUtc.getTime()) {
-      return next;
-    }
-
-    cursor = next;
+  if (rule.frequency === 'daily' || rule.frequency === 'weekly') {
+    const cycleDays = rule.interval * (rule.frequency === 'weekly' ? 7 : 1);
+    const gap = refDateUtc.getTime() - currentDue.getTime();
+    const cycles = Math.floor(gap / (cycleDays * 86_400_000)) - 1;
+    if (cycles > 0) cursor = addDays(currentDue, cycles * cycleDays);
   }
 
-  throw new Error(
-    `findNextOccurrenceOnOrAfter exceeded ${MAX_ITERATIONS} iterations for frequency=${rule.frequency}`,
-  );
+  while (true) {
+    const next = computeNextDueDate(cursor, rule, completedCount);
+    if (!next || !Number.isFinite(next.getTime()) || next <= cursor)
+      return null;
+    if (next >= refDateUtc) return next;
+    cursor = next;
+  }
 }
 
 export function isSameUtcDay(a: Date, b: Date): boolean {

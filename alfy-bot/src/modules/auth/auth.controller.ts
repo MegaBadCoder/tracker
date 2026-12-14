@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -104,6 +105,22 @@ export class AuthController {
       body.timezone,
     );
     return { timezone };
+  }
+
+  @Patch('day-snapshot-time')
+  @UseGuards(JwtAuthGuard)
+  async updateDaySnapshotTime(
+    @Request() req: AuthRequest,
+    @Body('daySnapshotTime') time: unknown,
+  ) {
+    if (
+      time !== null &&
+      (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+    ) {
+      throw new BadRequestException('Укажите время в формате ЧЧ:ММ или null');
+    }
+    await this.authService.updateDaySnapshotTime(req.user.sub, time);
+    return { daySnapshotTime: time };
   }
 
   @Patch('language')
