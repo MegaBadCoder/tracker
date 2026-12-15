@@ -1,11 +1,12 @@
 import type { Task } from '@/features/tasks/model/types'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/api/client'
-import CurrentTaskWidget from '@/features/tasks/ui/CurrentTaskWidget.vue'
-import { useTaskStore } from '@/features/tasks/model/task-store'
 import { toTimerTask, useTimerStore } from '@/features/task-timer'
+import { useTaskStore } from '@/features/tasks/model/task-store'
+import CurrentTaskWidget from '@/features/tasks/ui/CurrentTaskWidget.vue'
 
 vi.mock('@/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), put: vi.fn() },
@@ -16,6 +17,8 @@ vi.mock('@/api/client', () => ({
 // уползать на границу all-day.
 const NOW = new Date('2026-08-13T12:00:00')
 const MINUTE = 60 * 1000
+const TASK_ID = 'e797ece0-197b-452a-8cc1-123456789012'
+let router: ReturnType<typeof createRouter>
 
 function activeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -32,7 +35,7 @@ function activeTask(overrides: Partial<Task> = {}): Task {
 
 function mountWith(tasks: Task[]) {
   useTaskStore().tasks = tasks
-  return mount(CurrentTaskWidget)
+  return mount(CurrentTaskWidget, { global: { plugins: [router] } })
 }
 
 describe('currentTaskWidget', () => {
@@ -40,12 +43,19 @@ describe('currentTaskWidget', () => {
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
     setActivePinia(createPinia())
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div />' } },
+        { path: '/tasks/:taskId', name: 'task', component: { template: '<div />' } },
+      ],
+    })
     vi.clearAllMocks()
 
     let rev = 0
     let currentTaskId: string | null = null
     vi.mocked(api.post).mockImplementation(async (_url: string, body?: unknown) => {
-      const cmd = body as { type?: string; taskId?: string } | undefined
+      const cmd = body as { type?: string, taskId?: string } | undefined
       rev += 1
       if (cmd?.type === 'start') {
         currentTaskId = cmd.taskId ?? 'task-1'
@@ -220,5 +230,51 @@ describe('currentTaskWidget', () => {
 
     expect(wrapper.text()).toContain('Математика')
     expect(wrapper.text()).toContain('Рабочая сессия')
+  })
+
+  it('переходит к задаче по клику на карточку', async () => {
+    const wrapper = mountWith([activeTask({ id: TASK_ID })])
+
+    await wrapper.find('[role="link"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe(`/tasks/${TASK_ID}`)
+  })
+
+  it('переходит к задаче клавишей Enter', async () => {
+    const wrapper = mountWith([activeTask({ id: TASK_ID })])
+
+    await wrapper.find('[role="link"]').trigger('keydown.enter')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe(`/tasks/${TASK_ID}`)
+  })
+
+  it('не открывает задачу по клику на кнопку помодоро', async () => {
+    const wrapper = mountWith([activeTask({ id: TASK_ID })])
+
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/')
+  })
+
+  it('не делает виртуальную повторяющуюся задачу ссылкой', () => {
+    const wrapper = mountWith([activeTask({ id: `${TASK_ID}__virtual__20260813` })])
+
+    expect(wrapper.find('[role="link"]').exists()).toBe(false)
+  })
+
+  it('открывает вторую обычную задачу по клику на прогресс карточки', async () => {
+    const secondTaskId = 'a797ece0-197b-452a-8cc1-123456789012'
+    const wrapper = mountWith([
+      activeTask(),
+      activeTask({ id: secondTaskId, title: 'Обычная задача', isPomodoroTask: false, durationMinutes: 60 }),
+    ])
+
+    await wrapper.findAll('.rounded-md.border')[1].find('[aria-hidden="true"] > div').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe(`/tasks/${secondTaskId}`)
   })
 })
