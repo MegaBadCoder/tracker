@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AlfyRestClient } from '../rest-client.js';
 import { isOpen, taskStatuses } from '../lib/task-agenda.js';
 import { loadAgenda, range, registerAgendaTools } from './agenda.js';
+import { extractPomodoroSettings, registerPomodoroTools, taskPomodoroFields } from './pomodoro.js';
 import { RestError } from '../rest-client.js';
 
 function toText(data: unknown): { content: [{ type: 'text'; text: string }] } {
@@ -22,6 +23,7 @@ const onMissed = z.enum(['shift', 'freeze']).optional().describe('shift — сд
 
 export function registerTaskTools(server: McpServer, client: AlfyRestClient): void {
   registerAgendaTools(server, client);
+  registerPomodoroTools(server, client);
   server.registerTool(
     'list_tasks',
     {
@@ -47,7 +49,7 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
   server.registerTool(
     'get_task',
     {
-      description: 'Получить задачу по ID с её статусом и серией',
+      description: 'Получить задачу по ID со статусом, серией и pomodoroConfig, включая счётчик pomodoroCompleted',
       inputSchema: {
         id: z.string().uuid().describe('Task UUID'),
       },
@@ -65,8 +67,9 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
   server.registerTool(
     'create_task',
     {
-      description: 'Для регулярного расписания создай одну задачу с recurrence и dueDate первого вхождения. Не создавай отдельные задачи на каждый день.',
-      inputSchema: {
+      description: 'Создать задачу. Для помодоро передай pomodoroCount или isPomodoroTask: true. Для регулярного расписания создай одну задачу с recurrence и dueDate первого вхождения. Не создавай отдельные задачи на каждый день.',
+      inputSchema: z.object({
+        ...taskPomodoroFields,
         recurrence: recurrence.optional(),
         onMissed,
         title: z.string().min(1).describe('Task title'),
@@ -81,11 +84,12 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
         columnId: z.string().uuid().optional().describe('Board column UUID'),
         groupId: z.string().uuid().nullable().optional().describe('UUID эпика или истории; null — без группы'),
         sprintId: z.string().uuid().nullable().optional().describe('UUID спринта; null — бэклог; без поля наследуется спринт истории'),
-      },
+      }).strict(),
     },
     async (args) => {
       if (args.recurrence && !args.dueDate) throw new Error('Для серии укажите dueDate первого вхождения');
       const body = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
+      if (extractPomodoroSettings(args)) body.isPomodoroTask = true;
       const created = await client.post('/tasks', body);
       return toText(created);
     },
@@ -94,8 +98,9 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
   server.registerTool(
     'update_task',
     {
-      description: 'Изменить задачу или расписание. Передай полное правило recurrence или null для отключения повторов.',
-      inputSchema: {
+      description: 'Изменить задачу или расписание. Настройки помодоро меняй отдельно через set_task_pomodoro или отдельным вызовом update_task. Передай полное правило recurrence или null для отключения повторов.',
+      inputSchema: z.object({
+        ...taskPomodoroFields,
         recurrence: recurrence.nullable().optional(),
         onMissed,
         rescheduleScope: z.enum(['this', 'subsequent']).optional().describe('Перенести только это вхождение или также последующие'),
@@ -112,9 +117,17 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
         columnId: z.string().uuid().nullable().optional().describe('Move to board column UUID, or null to unset'),
         groupId: z.string().uuid().nullable().optional().describe('UUID эпика или истории; null снимает группу'),
         sprintId: z.string().uuid().nullable().optional().describe('UUID незакрытого спринта; null переносит задачу в бэклог'),
-      },
+      }).strict(),
     },
     async ({ id, ...rest }) => {
+      const config = extractPomodoroSettings(rest);
+      if (rest.isPomodoroTask === false) throw new Error('Для отключения с удалением прогресса используйте remove_task_pomodoro');
+      if (config) {
+        if (Object.keys(rest).some(key => !Object.hasOwn(taskPomodoroFields, key))) {
+          throw new Error('Передайте настройки отдельно через set_task_pomodoro. Изменения не применены');
+        }
+        return toText(await client.put(`/tasks/${id}/pomodoro-config`, config));
+      }
       if (rest.recurrence && !rest.dueDate) {
         const task = await client.get<{ dueDate: string | null }>(`/tasks/${id}`);
         if (!task.dueDate) throw new Error('Для серии укажите dueDate первого вхождения');
@@ -126,6 +139,7 @@ export function registerTaskTools(server: McpServer, client: AlfyRestClient): vo
       if (rest.projectId === null && rest.columnId === undefined) {
         body['columnId'] = null;
       }
+      if (!Object.keys(body).length) throw new Error('Укажите поля для изменения задачи');
       const updated = await client.patch(`/tasks/${id}`, body);
       return toText(updated);
     },

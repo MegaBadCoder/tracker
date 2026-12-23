@@ -100,7 +100,7 @@ export class TypeOrmTaskRepository extends TaskRepositoryPort {
         task.pomodoroConfig = null;
       }
     } else if (task.pomodoroConfig) {
-      Object.assign(task.pomodoroConfig, data);
+      this.pomodoroRepo.merge(task.pomodoroConfig, data);
       await this.pomodoroRepo.save(task.pomodoroConfig);
     } else {
       const config = this.pomodoroRepo.create({ ...data, taskId: task.id });
