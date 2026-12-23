@@ -14,6 +14,14 @@ export interface AgendaTask {
   recurrence: Record<string, unknown> | null;
   onMissed: 'shift' | 'freeze';
   recurrenceAnchorDate: string | null;
+  pomodoroConfig?: {
+    pomodoroCount: number;
+    pomodoroDuration: number;
+    shortBreak: number;
+    longBreak: number;
+    longBreakInterval: number;
+    pomodoroCompleted: number;
+  } | null;
 }
 
 export interface Agenda {
@@ -31,8 +39,19 @@ export function compactTask({
   status,
   seriesId,
   recurrenceAnchorDate,
+  pomodoroConfig,
 }: AgendaTask) {
-  return { id, title, projectId, dueDate, localDay, status, seriesId, recurrenceAnchorDate };
+  return {
+    id,
+    title,
+    projectId,
+    dueDate,
+    localDay,
+    status,
+    seriesId,
+    recurrenceAnchorDate,
+    pomodoroConfig: pomodoroConfig ?? undefined,
+  };
 }
 
 export function byDate(a: AgendaTask, b: AgendaTask) {
