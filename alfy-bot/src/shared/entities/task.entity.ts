@@ -65,6 +65,9 @@ export class Task {
   projectId: string | null;
 
   @Column({ type: 'text', nullable: true })
+  assigneeId?: string | null;
+
+  @Column({ type: 'text', nullable: true })
   columnId: string | null;
 
   @Column({ type: 'text', nullable: true })

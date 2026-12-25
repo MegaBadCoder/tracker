@@ -133,6 +133,7 @@ export class TypeOrmTaskRepository extends TaskRepositoryPort {
   ): Promise<Task | null> {
     const task = await this.findById(taskId, userId);
     if (!task) return null;
+    if (task.projectId !== projectId) task.assigneeId = null;
     task.projectId = projectId;
     task.columnId = columnId;
     task.groupId = groupId;

@@ -355,6 +355,7 @@ export class TaskService {
       task.columnId = null;
     }
     if (isChangingProject) {
+      task.assigneeId = null;
       task.number = await this.taskNumbers.allocate(dto.projectId ?? null);
     }
     if (task.sprintId && task.projectId && !task.columnId) {
@@ -804,6 +805,7 @@ export class TaskService {
       order = maxOrder + 1;
     }
 
+    task.assigneeId = null;
     task.projectId = null;
     task.columnId = null;
     // Группа принадлежит проекту, из которого задача уезжает — оставить
