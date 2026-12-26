@@ -4,6 +4,7 @@ import { CLIENT_ID } from '@/api/client-id'
 import { useSse } from '@/composables/useSse'
 import { useProjectStore } from '@/features/projects/model/project-store'
 import { TimeBlock, useTimerStore } from '@/features/task-timer'
+import { refreshApprovals } from '@/features/team/approval-count'
 import { useTaskStore } from '@/features/tasks/model/task-store'
 
 const TASKS_REFRESH_DEBOUNCE_MS = 300
@@ -37,7 +38,10 @@ function parseRevision(data: unknown): number | undefined {
 }
 
 useSse('/events', (event, data) => {
-  if (event === 'timer.updated') {
+  if (event === 'approvals.changed') {
+    void refreshApprovals()
+  }
+  else if (event === 'timer.updated') {
     timerStore.handleRemoteUpdate(parseRevision(data), isOwnEvent(data))
   }
   else if (event === 'tasks.changed' && !isOwnEvent(data)) {
@@ -45,6 +49,7 @@ useSse('/events', (event, data) => {
   }
 }, {
   onReconnect: () => {
+    void refreshApprovals()
     void timerStore.restoreSession()
   },
 })
@@ -54,6 +59,7 @@ function handleOnline() {
 }
 
 onMounted(() => {
+  void refreshApprovals()
   window.addEventListener('online', handleOnline)
   if (projectStore.projects.length === 0) {
     projectStore.fetchProjects()
