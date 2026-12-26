@@ -1,18 +1,25 @@
 <script setup lang="ts">
 import type { Dashboard, Member, Seat, SharedTask, Team } from '@/features/team/model'
-import { Bot, RefreshCw, UserRound } from 'lucide-vue-next'
+import { BookOpen, Bot, ChevronDown, ClipboardCheck, Folder, ListChecks, LogIn, RefreshCw, Users, Webhook } from 'lucide-vue-next'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import AppHeader from '@/components/AppHeader.vue'
 import PageContainer from '@/components/PageContainer.vue'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
 import { useConfirm } from '@/composables/useConfirm'
 import AgentPanel from '@/features/team/AgentPanel.vue'
 import { approvalCount } from '@/features/team/approval-count'
-import { explain, operations } from '@/features/team/model'
+import AssigneeMenu from '@/features/team/AssigneeMenu.vue'
+import { explain, teamDate } from '@/features/team/model'
 import ReviewCard from '@/features/team/ReviewCard.vue'
+import TeamMembers from '@/features/team/TeamMembers.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,19 +37,23 @@ const invite = ref('')
 const code = ref('')
 const draft = ref('')
 const pending = computed(() => team.value?.requests.filter(r => r.status === 'pending') ?? [])
-const enabled = computed(() => team.value?.members.filter(m => m.active && m.executor) ?? [])
+const history = computed(() => team.value?.requests.filter(r => r.status !== 'pending') ?? [])
+const selected = computed(() => dashboard.value.projects.find(p => p.id === project.value))
+const joining = ref(false)
+const loading = ref(true)
+const version = ref<number>()
 const available = computed(() => dashboard.value.agents.filter(a => !team.value?.seats.some(s => s.agentId === a.id)))
-const tabs = ['Участники', 'Задачи', 'Согласования', 'Конституция', 'Вебхуки', 'Мои агенты']
+const tabs = { 'Участники': Users, 'Задачи': ListChecks, 'Согласования': ClipboardCheck, 'Конституция': BookOpen, 'Вебхуки': Webhook, 'Мои агенты': Bot }
 const deliveries: Record<string, string> = { pending: 'В очереди', sent: 'Доставлено', failed: 'Ошибка', cancelled: 'Отменено', skipped: 'Без вебхука' }
 const events: Record<string, string> = { 'task.assigned': 'Назначение', 'task.available': 'Новая задача', 'approval.decided': 'Решение', 'agent.wake': 'Пробуждение', 'agent.test': 'Проверка', 'rules.changed': 'Правила изменены' }
 const memberName = (id: string) => team.value?.members.find(p => p.id === id)?.name ?? 'Бывший участник'
 const seatName = (s: Seat) => memberName(`agent:${s.agentId}`)
 const me = computed(() => `user:${dashboard.value.userId}`)
-const formClass = 'min-w-0 rounded-md border bg-background px-2 py-1.5 text-sm'
 let sequence = 0
 
 async function load(id = project.value) {
   const n = ++sequence
+  loading.value = true
   try {
     const { data } = await api.get<Dashboard>('/teams')
     if (n !== sequence)
@@ -57,6 +68,7 @@ async function load(id = project.value) {
     }
     if (selected.id !== project.value) {
       invite.value = ''
+      version.value = undefined
       team.value = undefined
     }
     project.value = selected.id
@@ -72,6 +84,23 @@ async function load(id = project.value) {
       team.value = undefined
     }
   }
+  finally {
+    if (n === sequence)
+      loading.value = false
+  }
+}
+
+async function savePermissions(seat: Seat) {
+  busy.value = true
+  error.value = ''
+  info.value = ''
+  try {
+    await api.put(`${base.value}/agents/${seat.agentId}`, seat)
+    info.value = 'Права сохранены'
+    await load()
+  }
+  catch (e) { throw new Error(explain(e)) }
+  finally { busy.value = false }
 }
 
 async function run(work: () => Promise<unknown> = () => Promise.resolve(), message = '') {
@@ -96,6 +125,8 @@ function join() {
   return run(async () => {
     const { data } = await api.post('/teams/join', { code: code.value.trim() })
     code.value = ''
+    joining.value = false
+    tab.value = 'Участники'
     await changeProject(data.projectId)
     project.value = data.projectId
     invite.value = ''
@@ -107,7 +138,9 @@ function generate() {
   })
 }
 async function remove(m: Member) {
-  if (await confirm({ title: 'Исключить из проекта?', message: 'Участник потеряет доступ вместе со своими агентами. Назначения будут сняты.', confirmText: 'Исключить', variant: 'destructive' }))
+  const title = m.kind === 'agent' ? 'Убрать агента из проекта?' : m.id === me.value ? 'Выйти из проекта?' : 'Исключить участника?'
+  const message = m.kind === 'agent' ? 'Агент потеряет доступ и назначения в этом проекте.' : 'Участник потеряет доступ вместе со своими агентами. Назначения будут сняты.'
+  if (await confirm({ title, message, confirmText: m.id === me.value ? 'Выйти' : 'Убрать', variant: 'destructive' }))
     await run(() => api.delete(`${base.value}/members/${m.id}`))
 }
 async function finish(t: SharedTask) {
@@ -151,6 +184,10 @@ watch([tab, project, () => team.value?.signals], ([section, id, signals], _, cle
   }, 5000)
   cleanup(() => window.clearTimeout(timer))
 })
+watch(tab, () => {
+  info.value = ''
+  error.value = ''
+})
 watch(approvalCount, () => {
   if (tab.value === 'Согласования' && !busy.value && team.value?.isOwner)
     void load()
@@ -165,204 +202,208 @@ watch(() => route.query.project, (id) => {
 <template>
   <AppHeader title="Команда" :on-menu-click="openSidebar">
     <template #right>
-      <Button variant="ghost" size="icon" aria-label="Обновить команду" :disabled="busy" @click="run()">
-        <RefreshCw />
+      <Button variant="ghost" size="icon" class="max-sm:size-11" aria-label="Обновить команду" :disabled="busy || loading" @click="run()">
+        <RefreshCw :class="{ 'motion-safe:animate-spin': loading }" />
       </Button>
     </template>
   </AppHeader>
-  <PageContainer class="max-w-4xl space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <select v-if="dashboard.projects.length" :value="project" class="max-w-full flex-1 sm:max-w-sm" :class="[formClass]" :disabled="busy" aria-label="Проект" @change="changeProject(($event.target as HTMLSelectElement).value)">
-        <option v-for="p in dashboard.projects" :key="p.id" :value="p.id">
-          {{ p.title }}{{ p.userId !== dashboard.userId ? ' · общий' : '' }}{{ p.pending ? ` · на согласовании ${p.pending}` : '' }}
-        </option>
-      </select>
-      <details class="w-full text-sm sm:w-auto">
-        <summary class="cursor-pointer text-primary">
-          Вступить по коду
-        </summary>
-        <form class="mt-2 flex gap-2" @submit.prevent="join">
-          <Input v-model="code" placeholder="Код приглашения" required />
-          <Button :disabled="busy">
-            Вступить
+  <PageContainer class="@container max-w-4xl space-y-5">
+    <div class="flex items-center justify-between gap-2">
+      <DropdownMenu v-if="selected">
+        <DropdownMenuTrigger as-child>
+          <Button variant="ghost" class="-ml-2 h-11 min-w-0 shrink gap-2 px-2 text-base font-semibold sm:text-xl" :disabled="busy" aria-label="Проект">
+            <Folder class="size-5 text-primary" />
+            <span class="truncate">{{ selected.title }}</span>
+            <ChevronDown class="text-muted-foreground" />
           </Button>
-        </form>
-      </details>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent class="w-80 max-w-[90vw]">
+          <DropdownMenuRadioGroup :model-value="project" @update:model-value="typeof $event === 'string' && changeProject($event)">
+            <DropdownMenuRadioItem v-for="p in dashboard.projects" :key="p.id" :value="p.id" class="min-h-11 cursor-pointer sm:min-h-9">
+              <span class="min-w-0 break-words">{{ p.title }}{{ p.userId !== dashboard.userId ? ' · общий' : '' }}</span>
+              <Badge v-if="p.pending" class="ml-auto">
+                {{ p.pending }}
+              </Badge>
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog v-model:open="joining">
+        <DialogTrigger as-child>
+          <Button variant="outline" :disabled="busy" class="max-sm:h-11" aria-label="Вступить по коду" @click="error = ''">
+            <LogIn /><span>Вступить<span class="hidden sm:inline"> по коду</span></span>
+          </Button>
+        </DialogTrigger>
+        <DialogContent class="w-[calc(100%-2rem)] max-w-sm rounded-xl">
+          <DialogHeader>
+            <DialogTitle>Вступить в проект</DialogTitle>
+            <DialogDescription>Введите одноразовый код от владельца проекта.</DialogDescription>
+          </DialogHeader>
+          <form class="grid gap-4" @submit.prevent="join">
+            <Input v-model="code" placeholder="Код приглашения" aria-label="Код приглашения" class="max-sm:h-11" required />
+            <p v-if="error" class="text-sm text-destructive" role="alert">
+              {{ error }}
+            </p>
+            <Button :disabled="busy || !code.trim()" class="max-sm:h-11">
+              Вступить
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
-    <nav class="flex gap-4 overflow-x-auto border-b" aria-label="Команда">
-      <button v-for="name in tabs" :key="name" :aria-pressed="tab === name" class="shrink-0 border-b-2 pb-2 text-sm font-medium" :class="tab === name ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'" @click="tab = name; info = ''; error = ''">
-        {{ name }}<span v-if="name === 'Согласования' && pending.length" class="ml-1 rounded bg-primary/15 px-1.5 text-primary">{{ pending.length }}</span>
-      </button>
-    </nav>
-    <p v-if="error" class="text-sm text-destructive" role="alert">
-      {{ error }}
-    </p>
-    <p v-if="info" class="text-sm text-primary" role="status">
-      {{ info }}
-    </p>
-    <AgentPanel v-if="tab === 'Мои агенты'" :agents="dashboard.agents" @refresh="load()" />
-    <p v-else-if="!team" class="text-sm text-muted-foreground">
-      Создайте проект или вступите в него по коду приглашения.
-    </p>
-    <template v-else>
-      <section v-if="tab === 'Участники'" class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">
-            Участники · {{ team.members.length }}
+    <Tabs v-model="tab" activation-mode="manual" class="gap-6">
+      <TabsList class="grid h-auto w-full grid-cols-2 gap-1 p-1 @[20rem]:grid-cols-3 @[49rem]:flex" aria-label="Команда">
+        <TabsTrigger v-for="(icon, name) in tabs" :key="name" :value="name" class="relative min-h-14 min-w-0 cursor-pointer flex-col gap-1 px-1 text-xs data-[state=active]:text-primary dark:data-[state=active]:text-primary @[49rem]:min-h-9 @[49rem]:flex-auto @[49rem]:flex-row @[49rem]:gap-1.5 @[49rem]:px-2 @[49rem]:text-sm">
+          <component :is="icon" />
+          {{ name }}
+          <Badge v-if="name === 'Согласования' && pending.length" class="absolute top-1 right-1 h-5 min-w-5 justify-center px-1 text-xs @[49rem]:static">
+            {{ pending.length }}
+          </Badge>
+        </TabsTrigger>
+      </TabsList>
+      <p v-if="error && !joining" class="text-sm text-destructive" role="alert">
+        {{ error }}
+      </p>
+      <p v-if="info" class="text-sm text-primary" role="status">
+        {{ info }}
+      </p>
+      <TabsContent value="Мои агенты">
+        <AgentPanel :agents="dashboard.agents" @refresh="load()" />
+      </TabsContent>
+      <p v-if="!team && tab !== 'Мои агенты' && !error" class="text-sm text-muted-foreground">
+        {{ loading ? 'Загрузка команды…' : 'Создайте проект или вступите в него по коду приглашения.' }}
+      </p>
+      <template v-if="team">
+        <TabsContent value="Участники">
+          <TeamMembers
+            :team="team" :user-id="dashboard.userId" :available="available" :busy="busy" :invite="invite" :save="savePermissions"
+            @generate="generate" @remove="remove" @agents="tab = 'Мои агенты'" @wake="wake($event, false)" @attach="a => run(() => api.post(`${base}/agents/${a.id}`))"
+          />
+        </TabsContent>
+        <TabsContent value="Задачи">
+          <h2 class="mb-3 flex items-center gap-2 font-semibold">
+            Открытые задачи <Badge variant="secondary">
+              {{ team.tasks.length }}
+            </Badge>
           </h2>
-          <Button v-if="team.isOwner" variant="outline" size="sm" :disabled="busy" @click="generate">
-            Создать приглашение
-          </Button>
-        </div>
-        <div v-if="invite" class="space-y-2 rounded-xl border p-4 text-sm">
-          <p>Передайте код одному участнику. Действует сутки, новый код заменяет старый. Участник увидит задачи проекта и историю предложений.</p>
-          <Input :model-value="invite" readonly aria-label="Код приглашения" @focus="($event.target as HTMLInputElement).select()" />
-        </div>
-        <div v-for="m in team.members" :key="m.id" class="flex items-center gap-3 border-b pb-3 text-sm">
-          <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted"><component :is="m.kind === 'user' ? UserRound : Bot" class="size-4" /></span>
-          <div class="min-w-0 flex-1">
-            <div class="truncate font-medium">
-              {{ m.name }}{{ m.id === me ? ' · вы' : '' }}{{ m.executor ? '' : ' · без назначения задач' }}
-            </div>
-            <div class="text-xs text-muted-foreground">
-              {{ m.kind === 'agent' ? `Агент · ${memberName(`user:${m.ownerId}`)}` : m.ownerId === team.ownerId ? 'Владелец' : 'Участник' }}{{ m.active ? '' : ' · пауза' }}
-            </div>
-          </div>
-          <Button v-if="m.id !== `user:${team.ownerId}` && (team.isOwner || m.ownerId === dashboard.userId)" size="sm" variant="ghost" :disabled="busy" @click="remove(m)">
-            {{ m.id === me ? 'Выйти' : 'Убрать' }}
-          </Button>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <Button v-for="a in available" :key="a.id" size="sm" variant="outline" :disabled="busy" @click="run(() => api.post(`${base}/agents/${a.id}`))">
-            Добавить · {{ a.name }}
-          </Button>
-          <Button variant="ghost" size="sm" @click="tab = 'Мои агенты'">
-            <Bot />Мои агенты
-          </Button>
-        </div>
-        <p v-if="!team.isOwner" class="text-xs text-muted-foreground">
-          Владелец проекта активирует добавленных вами агентов.
-        </p>
-        <details v-for="s in team.seats" :key="s.agentId" class="rounded-xl border p-4 text-sm">
-          <summary class="cursor-pointer font-medium">
-            {{ seatName(s) }} · права и пробуждение
-          </summary>
-          <fieldset class="mt-3 space-y-3" :disabled="busy || !team.isOwner">
-            <label class="flex items-center gap-2"><input v-model="s.paused" type="checkbox">Приостановить в проекте</label>
-            <label class="flex items-center gap-2"><input v-model="s.executor" type="checkbox">Может быть исполнителем задач</label>
-            <p v-if="!s.executor" class="text-xs text-muted-foreground">
-              При сохранении текущие назначения будут сняты. Агент не сможет брать, править или завершать задачи.
-            </p>
-            <label v-for="(label, key) in operations" :key="key" class="flex flex-wrap items-center justify-between gap-1">
-              {{ label }}
-              <select v-model="s.permissions[key]" :disabled="!s.executor && ['claim', 'complete', 'edit'].includes(key)" :class="formClass">
-                <option value="allow">Разрешено</option>
-                <option value="review">Согласование</option>
-                <option value="deny">Запрещено</option>
-              </select>
-            </label>
-            <label class="flex items-center gap-2"><input v-model="s.notifyFree" type="checkbox" :disabled="!s.executor || s.permissions.claim === 'deny'">Будить при создании свободных задач</label>
-            <p class="text-xs text-muted-foreground">
-              Изменения состава и прав делают ожидающие предложения устаревшими.
-            </p>
-            <Button v-if="team.isOwner" size="sm" @click="run(() => api.put(`${base}/agents/${s.agentId}`, s), 'Права сохранены')">
-              Сохранить права
-            </Button>
-          </fieldset>
-          <Button v-if="team.isOwner || s.ownerId === dashboard.userId" class="mt-3" variant="outline" size="sm" :disabled="busy" @click="wake(s, false)">
-            Разбудить
-          </Button>
-        </details>
-      </section>
-      <section v-if="tab === 'Задачи'" class="space-y-3">
-        <h2 class="font-semibold">
-          Открытые задачи · {{ team.tasks.length }}
-        </h2>
-        <div v-for="t in team.tasks" :key="t.id" class="flex flex-wrap items-center gap-2 border-b pb-3 text-sm">
-          <div class="min-w-44 flex-1 break-words">
-            <RouterLink v-if="team.isOwner" :to="`/tasks/${t.id}`" class="hover:text-primary">
-              {{ t.title }}
-            </RouterLink>
-            <strong v-else>{{ t.title }}</strong>
-            <p class="whitespace-pre-wrap text-xs text-muted-foreground">
-              {{ t.description }}
-            </p>
-          </div>
-          <select v-if="team.isOwner && (enabled.length > 1 || t.assigneeId)" :value="t.assigneeId ?? ''" class="max-w-full" :class="[formClass]" :disabled="busy" :aria-label="`Исполнитель · ${t.title}`" @change="setAssignee(t, ($event.target as HTMLSelectElement).value)">
-            <option value="">
-              Без исполнителя
-            </option>
-            <option v-for="m in team.members.filter(m => (m.active && m.executor) || m.id === t.assigneeId)" :key="m.id" :value="m.id" :disabled="!m.active || enabled.length < 2">
-              {{ m.name }}{{ m.kind === 'agent' ? ' · агент' : '' }}
-            </option>
-          </select>
-          <template v-else-if="!team.isOwner">
-            <span v-if="t.assigneeId" class="text-xs text-muted-foreground">{{ memberName(t.assigneeId) }}</span>
-            <Button v-if="t.assigneeId === me" size="sm" :disabled="busy" @click="finish(t)">
-              Завершить
-            </Button>
-            <Button v-if="!t.assigneeId || t.assigneeId === me" variant="outline" size="sm" :disabled="busy" @click="setAssignee(t, t.assigneeId ? '' : me)">
-              {{ t.assigneeId ? 'Снять с себя' : 'Взять задачу' }}
-            </Button>
-          </template>
-        </div>
-      </section>
-      <section v-if="tab === 'Конституция'" class="space-y-4 text-sm">
-        <h2 class="font-semibold">
-          Конституция проекта · версия {{ team.constitutions[0]?.version ?? 0 }}
-        </h2>
-        <p class="text-muted-foreground">
-          Опишите правила постановки, оформления и приоритизации задач. Агент получит их через MCP. Обязательное согласование задаётся в его правах.
-        </p>
-        <textarea v-model="draft" :disabled="!team.isOwner" class="w-full rounded-xl border bg-background p-4" maxlength="30000" rows="12" aria-label="Правила проекта" placeholder="Новые задачи помещаем в бэклог. В описании указываем критерии приёмки…" />
-        <Button v-if="team.isOwner" :disabled="busy || draft === (team.constitutions[0]?.text ?? '')" @click="run(() => api.put(`${base}/constitution`, { text: draft, revision: team!.revision }), 'Новая версия опубликована')">
-          Опубликовать версию
-        </Button>
-        <p v-if="pending.length" class="text-muted-foreground">
-          После публикации текущие предложения потребуют повторной подачи.
-        </p>
-        <details v-for="v in team.constitutions.slice(1)" :key="v.version">
-          <summary class="cursor-pointer">
-            Версия {{ v.version }} · {{ new Date(v.date).toLocaleString() }}
-          </summary>
-          <p class="whitespace-pre-wrap break-words py-2">
-            {{ v.text }}
+          <p v-if="!team.tasks.length" class="text-sm text-muted-foreground">
+            В проекте нет открытых задач.
           </p>
-        </details>
-      </section>
-      <section v-if="tab === 'Согласования'" class="space-y-3">
-        <h2 class="font-semibold">
-          Ожидают решения · {{ pending.length }}
-        </h2>
-        <ReviewCard v-for="p in pending" :key="p.id" :request="p" :members="team.members" :editable="team.isOwner" :busy="busy" @decide="(indices, feedback) => decide(p.id, indices, feedback)" />
-        <h2 class="pt-3 font-semibold">
-          История действий
-        </h2>
-        <ReviewCard v-for="p in team.requests.filter(p => p.status !== 'pending')" :key="p.id" :request="p" :members="team.members" :editable="false" :busy="busy" />
-      </section>
-      <section v-if="tab === 'Вебхуки'" class="space-y-4 text-sm">
-        <h2 class="font-semibold">
-          Сигналы агентам
-        </h2>
-        <p class="text-muted-foreground">
-          Укажите адрес приёмника в «Моих агентах». Проверка отправляет подписанный сигнал agent.test. Результат доставки появится здесь.
-        </p>
-        <Button v-for="s in team.seats.filter(s => team!.isOwner || s.ownerId === dashboard.userId)" :key="s.agentId" class="mr-2" size="sm" variant="outline" :disabled="busy" @click="wake(s, true)">
-          Проверить · {{ seatName(s) }}
-        </Button>
-        <div v-for="s in team.signals" :key="s.id" class="flex flex-wrap justify-between gap-2 border-t pt-3">
-          <div>
-            {{ memberName(`agent:${s.agentId}`) }} · {{ events[s.type] }}<p class="text-xs text-muted-foreground">
-              {{ new Date(s.createdAt).toLocaleString() }}
-            </p>
+          <div v-else class="divide-y divide-border rounded-xl border border-border px-4 text-sm">
+            <div v-for="t in team.tasks" :key="t.id" class="flex flex-wrap items-center gap-3 py-4">
+              <div class="min-w-0 flex-1 basis-48 break-words">
+                <RouterLink v-if="team.isOwner" :to="`/tasks/${t.id}`" class="font-medium hover:text-primary">
+                  {{ t.title }}
+                </RouterLink>
+                <span v-else class="font-medium">{{ t.title }}</span>
+                <p v-if="t.description" class="mt-1 whitespace-pre-wrap text-muted-foreground">
+                  {{ t.description }}
+                </p>
+              </div>
+              <div v-if="team.isOwner" class="empty:hidden w-full sm:w-52">
+                <AssigneeMenu :members="team.members" :selected="t.assigneeId" :disabled="busy" :label="`Исполнитель · ${t.title}`" @change="setAssignee(t, $event)" />
+              </div>
+              <template v-else>
+                <span v-if="t.assigneeId" class="min-w-0 break-words text-muted-foreground">{{ memberName(t.assigneeId) }}</span>
+                <Button v-if="t.assigneeId === me" class="max-sm:h-11" :disabled="busy" @click="finish(t)">
+                  Завершить
+                </Button>
+                <Button v-if="!t.assigneeId || t.assigneeId === me" variant="outline" class="max-sm:h-11" :disabled="busy" @click="setAssignee(t, t.assigneeId ? '' : me)">
+                  {{ t.assigneeId ? 'Снять с себя' : 'Взять задачу' }}
+                </Button>
+              </template>
+            </div>
           </div>
-          <div>
-            {{ deliveries[s.status] }}<p class="text-xs text-muted-foreground">
-              {{ s.outcome }} · попыток {{ s.attempts }}
-            </p>
+        </TabsContent>
+        <TabsContent value="Конституция" class="space-y-4 text-sm">
+          <h2 class="flex flex-wrap items-center gap-2 text-base font-semibold">
+            Конституция проекта <Badge v-if="team.constitutions[0]" variant="secondary">
+              Версия {{ team.constitutions[0].version }}
+            </Badge>
+          </h2>
+          <p class="max-w-prose text-muted-foreground">
+            Опишите, как ставить задачи и выбирать приоритет. Агент получит правила через MCP. Обязательное согласование задаётся в правах агента.
+          </p>
+          <Textarea v-model="draft" :readonly="!team.isOwner" class="resize-y leading-relaxed" maxlength="30000" rows="10" aria-label="Правила проекта" placeholder="Новые задачи помещаем в бэклог. В описании указываем критерии приёмки…" />
+          <p v-if="pending.length && team.isOwner" class="text-muted-foreground">
+            После публикации агентам придётся заново отправить предложения, ожидающие согласования.
+          </p>
+          <Button v-if="team.isOwner" class="max-sm:h-11" :disabled="busy || draft === (team.constitutions[0]?.text ?? '')" @click="run(() => api.put(`${base}/constitution`, { text: draft, revision: team!.revision }), 'Новая версия опубликована')">
+            Опубликовать версию
+          </Button>
+          <div v-if="team.constitutions.length > 1">
+            <h3 class="mb-2 font-semibold">
+              Предыдущие версии
+            </h3>
+            <div v-for="v in team.constitutions.slice(1)" :key="v.version">
+              <Button variant="ghost" class="max-sm:h-11" :aria-expanded="version === v.version" @click="version = version === v.version ? undefined : v.version">
+                <ChevronDown :class="{ 'rotate-180': version === v.version }" />Версия {{ v.version }} · {{ teamDate(v.date) }}
+              </Button>
+              <p v-if="version === v.version" class="whitespace-pre-wrap break-words rounded-lg bg-muted p-4">
+                {{ v.text }}
+              </p>
+            </div>
           </div>
-        </div>
-      </section>
-    </template>
+        </TabsContent>
+        <TabsContent value="Согласования" class="space-y-4">
+          <h2 class="flex items-center gap-2 font-semibold">
+            Ожидают решения <Badge variant="secondary">
+              {{ pending.length }}
+            </Badge>
+          </h2>
+          <p v-if="!pending.length" class="text-sm text-muted-foreground">
+            Здесь появятся предложения агентов, требующие согласования.
+          </p>
+          <ReviewCard v-for="p in pending" :key="p.id" :request="p" :members="team.members" :editable="team.isOwner" :busy="busy" @decide="(indices, feedback) => decide(p.id, indices, feedback)" />
+          <h2 v-if="history.length" class="pt-3 font-semibold">
+            История действий
+          </h2>
+          <ReviewCard v-for="p in history" :key="p.id" :request="p" :members="team.members" :editable="false" :busy="busy" />
+        </TabsContent>
+        <TabsContent value="Вебхуки" class="space-y-4 text-sm">
+          <h2 class="text-base font-semibold">
+            Сигналы агентам
+          </h2>
+          <p class="max-w-prose text-muted-foreground">
+            Возьмите входящий HTTPS-адрес у сервиса, который запускает агента. Укажите его в «Мои агенты → Изменить». Приёмник должен проверить подпись Alfy и запустить агента для чтения задач через MCP.
+          </p>
+          <Button variant="outline" class="max-sm:h-11" @click="tab = 'Мои агенты'">
+            <Bot />Настроить агента
+          </Button>
+          <template v-if="team.seats.length">
+            <p class="text-muted-foreground">
+              Проверка отправляет тестовый сигнал agent.test. Результат появится в журнале.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <Button v-for="s in team.seats.filter(s => team!.isOwner || s.ownerId === dashboard.userId)" :key="s.agentId" class="max-w-full max-sm:h-11" variant="outline" :disabled="busy || !team.members.some(m => m.id === `agent:${s.agentId}` && m.active)" @click="wake(s, true)">
+                <Webhook /><span class="truncate">Проверить · {{ seatName(s) }}</span>
+              </Button>
+            </div>
+          </template>
+          <h3 class="font-semibold">
+            Журнал доставки
+          </h3>
+          <p v-if="!team.signals.length" class="text-muted-foreground">
+            Сигналов пока нет.
+          </p>
+          <div v-else class="divide-y divide-border rounded-xl border border-border px-4">
+            <div v-for="s in team.signals" :key="s.id" class="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div class="min-w-0 break-words">
+                <p class="font-medium">
+                  {{ memberName(`agent:${s.agentId}`) }} · {{ events[s.type] }}
+                </p>
+                <time class="text-xs text-muted-foreground" :datetime="s.createdAt">{{ teamDate(s.createdAt) }}</time>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs text-muted-foreground">{{ s.outcome ? `${s.outcome} · ` : '' }}Попыток {{ s.attempts }}</span>
+                <Badge :variant="s.status === 'failed' ? 'destructive' : 'secondary'">
+                  {{ deliveries[s.status] }}
+                </Badge>
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+      </template>
+    </Tabs>
   </PageContainer>
 </template>

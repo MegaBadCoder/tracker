@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios'
+import { intlLocale } from '@/composables/useLocale'
 
 export interface Agent {
   id: string
@@ -72,4 +73,8 @@ export interface Team {
 export function explain(e: unknown) {
   const message = isAxiosError(e) && e.response?.data?.message
   return message ? String(message) : 'Операция не удалась. Обновите данные проекта.'
+}
+
+export function teamDate(value: string) {
+  return new Date(value).toLocaleString(intlLocale.value, { dateStyle: 'medium', timeStyle: 'short' })
 }
