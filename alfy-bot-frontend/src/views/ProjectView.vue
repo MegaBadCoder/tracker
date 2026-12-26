@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Sprint } from '@/features/projects/model/types'
 import type { Task } from '@/features/tasks/model/types'
+import { UsersRound } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
@@ -215,6 +216,9 @@ watch([projectId, isAgileProject], ([id, isAgile]) => {
   <div class="flex flex-col" :class="[(isBoardMode || isAgileProject) && 'h-[100dvh]']">
     <AppHeader :title="project?.title ?? 'Проект'" :on-menu-click="openSidebar" :fluid="isBoardMode || isAgileProject">
       <template #right>
+        <RouterLink :to="{ name: 'tasks-team', query: { project: projectId } }" class="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent" title="Команда проекта" aria-label="Команда проекта">
+          <UsersRound class="size-4" />
+        </RouterLink>
         <ViewModeToggle
           v-if="project && !isAgileProject"
           :model-value="project.viewMode"

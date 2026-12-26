@@ -10,13 +10,15 @@ describe('tasksNavLinks', () => {
       '/tasks',
       '/tasks/today',
       '/tasks/calendar',
+      '/tasks/team',
     ])
   })
 
-  it('счётчик есть только у «Сегодня» и остаётся невычисленным до вызова', () => {
+  it('счётчики «Сегодня» и «Команда» вычисляются при показе', () => {
     const today = tasksNavLinks.find(link => link.to === '/tasks/today')
     const inbox = tasksNavLinks.find(link => link.to === '/tasks')
 
+    expect(tasksNavLinks.find(link => link.to === '/tasks/team')?.count?.(new Date())).toBe(0)
     expect(typeof today!.count).toBe('function')
     expect(inbox!.count).toBeUndefined()
   })

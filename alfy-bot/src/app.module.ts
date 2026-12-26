@@ -1,3 +1,5 @@
+import { TeamModule } from './modules/team/team.module';
+import { teamEntities } from './modules/team/team.entities';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -70,6 +72,7 @@ const telegramImports = isTelegramEnabled()
         type: 'sqlite',
         database: 'data/database.sqlite',
         entities: [
+          ...teamEntities,
           User,
           AuthMethod,
           Goal,
@@ -112,6 +115,7 @@ const telegramImports = isTelegramEnabled()
     ReportModule,
     TaskModule,
     ProjectModule,
+    TeamModule,
     NotificationModule,
     EventsModule,
   ],

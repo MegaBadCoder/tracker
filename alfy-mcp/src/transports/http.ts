@@ -48,7 +48,7 @@ export async function startHttpTransport(config: Config): Promise<void> {
 
     // Create per-request REST client and McpServer (scoped to the token)
     const restClient = new AlfyRestClient(config.apiBase, token);
-    const server = createServer(restClient);
+    const server = createServer(restClient, token.startsWith('ag_'));
 
     // Stateless transport: each request gets a fresh transport (no session state)
     const transport = new StreamableHTTPServerTransport({

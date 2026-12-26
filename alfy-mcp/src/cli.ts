@@ -21,7 +21,7 @@ if (values.stdio) {
     console.error('[alfy-mcp] Warning: ALFY_API_TOKEN not set. Stdio mode requires a token.');
   }
   const client = new AlfyRestClient(config.apiBase, config.apiToken ?? '');
-  const server = createServer(client);
+  const server = createServer(client, config.apiToken?.startsWith('ag_'));
   await startStdioTransport(server, config);
 } else if (values.http) {
   // In HTTP mode, the client is created per-request inside startHttpTransport

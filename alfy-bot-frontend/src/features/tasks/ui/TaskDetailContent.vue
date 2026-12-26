@@ -84,6 +84,7 @@ import TagsEditor from './TagsEditor.vue'
 import TaskDependencies from './TaskDependencies.vue'
 import TaskDescription from './TaskDescription.vue'
 import TaskLinkActions from './TaskLinkActions.vue'
+import TaskAssignee from '@/features/team/TaskAssignee.vue'
 import TaskPropertyChips from './TaskPropertyChips.vue'
 
 const props = withDefaults(defineProps<{
@@ -722,6 +723,9 @@ function emitUpdate(partial: TaskPatch) {
             @blur="emitPomodoroUpdate"
           />
         </div>
+
+        <TaskAssignee v-if="localProjectId && task.projectId === localProjectId && !task.completed && !task.isOverdue && !task.id.includes('__virtual__')"
+          :key="localProjectId + task.id" :project-id="localProjectId" :task-id="task.id" :editable="effectiveEditable" />
 
         <!-- Mobile: property chips -->
         <TaskPropertyChips

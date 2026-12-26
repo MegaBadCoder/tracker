@@ -44,6 +44,11 @@ const router = createRouter({
               component: () => import('../views/TasksView.vue'),
             },
             {
+              path: 'team',
+              name: 'tasks-team',
+              component: () => import('../views/TeamView.vue'),
+            },
+            {
               path: 'today',
               name: 'tasks-today',
               component: () => import('../views/TodayView.vue'),

@@ -1,3 +1,4 @@
+import { teamEntities } from '../../src/modules/team/team.entities';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken, getDataSourceToken } from '@nestjs/typeorm';
@@ -44,6 +45,7 @@ export async function createTestApp(): Promise<TestContext> {
     type: 'sqlite',
     database: ':memory:',
     entities: [
+      ...teamEntities,
       User,
       Task,
       TaskDependency,

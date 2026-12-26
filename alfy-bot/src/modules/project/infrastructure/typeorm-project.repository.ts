@@ -96,7 +96,7 @@ export class TypeOrmProjectRepository extends ProjectRepositoryPort {
     const project = await this.findById(id, userId);
     if (!project) return false;
     await this.repo.manager.transaction(async (manager) => {
-      await manager.update(Task, { projectId: id }, { number: null });
+      await manager.update(Task, { projectId: id }, { number: null, assigneeId: null });
       await manager.remove(project);
     });
     return true;
